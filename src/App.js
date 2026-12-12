@@ -1,45 +1,264 @@
-import React, { useState, useRef } from 'react';
-import data from './data';
-import List from './List';
-import AddBirthdayModal, { DEFAULT_AVATAR } from './AddBirthdayModal';
-import ConfettiBurst from './ConfettiBurst';
-import { getBirthdayInfo, parseImportedBirthdays } from './utils/birthday';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import initialData from './data';
+import {
+  getBirthdayInfo,
+  parseImportedBirthdays,
+} from './utils/birthday';
+import Sidebar from './components/Sidebar';
+import TopBar from './components/TopBar';
+import HeroSection from './components/HeroSection';
+import StatsGrid from './components/StatsGrid';
+import TodaySpotlight from './components/TodaySpotlight';
+import UpcomingTimeline from './components/UpcomingTimeline';
+import BirthdayCollection from './components/BirthdayCollection';
+import CalendarView from './components/CalendarView';
+import SettingsView from './components/SettingsView';
+import AddBirthdayModal from './components/AddBirthdayModal';
+import GreetingModal from './components/GreetingModal';
+import ConfettiBurst from './components/ConfettiBurst';
+import ToastContainer from './components/ToastContainer';
+
+const STORAGE_KEYS = {
+  PEOPLE: 'keepsake_birthdays_v1',
+  THEME: 'keepsake_theme_v1',
+  PROFILE: 'keepsake_profile_v1',
+  PREFS: 'keepsake_prefs_v1',
+};
+
+const readStorage = (key, fallback) => {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const writeStorage = (key, value) => {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / private mode errors
+  }
+};
 
 function App() {
-  const [people, setPeople] = useState(data);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState('upcoming');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [confettiBurstKey, setConfettiBurstKey] = useState(1);
-  const [importStatus, setImportStatus] = useState(null);
-  const fileInputRef = useRef(null);
-
-  const hasBirthdayToday = people.some(
-    (person) => getBirthdayInfo(person.birthday)?.daysLeft === 0
+  const [people, setPeople] = useState(() =>
+    readStorage(STORAGE_KEYS.PEOPLE, initialData)
+  );
+  const [theme, setTheme] = useState(() =>
+    readStorage(STORAGE_KEYS.THEME, 'light')
+  );
+  const [userProfile, setUserProfile] = useState(() =>
+    readStorage(STORAGE_KEYS.PROFILE, {
+      name: 'Alex Morgan',
+      role: 'Personal Circle',
+    })
+  );
+  const [preferences, setPreferences] = useState(() =>
+    readStorage(STORAGE_KEYS.PREFS, {
+      confettiEnabled: true,
+      defaultView: 'grid',
+      greetingTone: 'warm',
+    })
   );
 
-  const handleAddPerson = (newPerson) => {
-    setPeople((prevPeople) => [...prevPeople, newPerson]);
-    setImportStatus(null);
-    if (getBirthdayInfo(newPerson.birthday)?.daysLeft === 0) {
+  const [activeView, setActiveView] = useState('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('upcoming');
+  const [filterBy, setFilterBy] = useState('all');
+  const [viewMode, setViewMode] = useState(() => preferences.defaultView || 'grid');
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingPerson, setEditingPerson] = useState(null);
+  const [prefillMonthDay, setPrefillMonthDay] = useState(null);
+  const [greetingPerson, setGreetingPerson] = useState(null);
+
+  const [confettiBurstKey, setConfettiBurstKey] = useState(1);
+  const [toasts, setToasts] = useState([]);
+
+  const searchInputRef = useRef(null);
+
+  // Sync theme to <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    writeStorage(STORAGE_KEYS.THEME, theme);
+  }, [theme]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.PEOPLE, people);
+  }, [people]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.PROFILE, userProfile);
+  }, [userProfile]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.PREFS, preferences);
+  }, [preferences]);
+
+  const addToast = useCallback(
+    (message, options = {}) => {
+      const id = Date.now() + Math.random();
+      setToasts((prev) => [...prev.slice(-3), { id, message, ...options }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, options.duration || 4500);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Global keyboard shortcuts ('/' to focus search, 'n' to add birthday)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+      const isTyping =
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        e.target?.isContentEditable;
+
+      if (isTyping || modalOpen || greetingPerson) return;
+
+      if (e.key === '/') {
+        e.preventDefault();
+        if (activeView !== 'dashboard' && activeView !== 'all' && activeView !== 'favorites') {
+          setActiveView('all');
+        }
+        setTimeout(() => {
+          if (searchInputRef.current) {
+            searchInputRef.current.focus();
+          }
+        }, 40);
+      } else if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setEditingPerson(null);
+        setPrefillMonthDay(null);
+        setModalOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeView, modalOpen, greetingPerson]);
+
+  // Derived metrics & groups
+  const enriched = useMemo(() => {
+    return people.map((person) => ({
+      person,
+      info: getBirthdayInfo(person.birthday, person.age),
+    }));
+  }, [people]);
+
+  const todayPeople = useMemo(
+    () =>
+      enriched
+        .filter((item) => item.info?.daysLeft === 0)
+        .map((item) => item.person),
+    [enriched]
+  );
+
+  const stats = useMemo(() => {
+    let thisMonth = 0;
+    let upcoming30 = 0;
+    let favorites = 0;
+
+    enriched.forEach(({ person, info }) => {
+      if (person.favorite) favorites += 1;
+      if (info) {
+        if (info.isCurrentMonth) thisMonth += 1;
+        if (info.daysLeft <= 30) upcoming30 += 1;
+      }
+    });
+
+    return {
+      total: people.length,
+      thisMonth,
+      upcoming30,
+      today: todayPeople.length,
+      favorites,
+    };
+  }, [enriched, people.length, todayPeople.length]);
+
+  const handleOpenAddModal = (monthDay = null) => {
+    setEditingPerson(null);
+    setPrefillMonthDay(typeof monthDay === 'string' ? monthDay : null);
+    setModalOpen(true);
+  };
+
+  const handleOpenEditModal = (person) => {
+    setEditingPerson(person);
+    setPrefillMonthDay(null);
+    setModalOpen(true);
+  };
+
+  const handleSavePerson = (savedPerson) => {
+    const exists = people.some((p) => p.id === savedPerson.id);
+    if (exists) {
+      setPeople((prev) =>
+        prev.map((p) => (p.id === savedPerson.id ? savedPerson : p))
+      );
+      addToast(`Updated ${savedPerson.name}`);
+    } else {
+      setPeople((prev) => [...prev, savedPerson]);
+      addToast(`Added ${savedPerson.name} to your birthdays`);
+    }
+
+    if (
+      preferences.confettiEnabled &&
+      getBirthdayInfo(savedPerson.birthday, savedPerson.age)?.daysLeft === 0
+    ) {
       setConfettiBurstKey((prev) => prev + 1);
     }
   };
 
-  const handleRemovePerson = (id) => {
-    setPeople((prevPeople) => prevPeople.filter((person) => person.id !== id));
+  const handleDeletePerson = (id) => {
+    const target = people.find((p) => p.id === id);
+    if (!target) return;
+    setPeople((prev) => prev.filter((p) => p.id !== id));
+    addToast(`Removed ${target.name}`, {
+      actionLabel: 'Undo',
+      onAction: () => {
+        setPeople((prev) => [...prev, target]);
+      },
+    });
+  };
+
+  const handleToggleFavorite = (id) => {
+    setPeople((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, favorite: !p.favorite } : p
+      )
+    );
   };
 
   const handleClearAll = () => {
+    const snapshot = [...people];
     setPeople([]);
     setSearchQuery('');
-    setImportStatus(null);
+    addToast('Cleared all birthday reminders', {
+      actionLabel: 'Undo',
+      onAction: () => setPeople(snapshot),
+    });
+  };
+
+  const handleResetSampleData = () => {
+    setPeople(initialData);
+    setSearchQuery('');
+    setFilterBy('all');
+    addToast('Restored starter birthday list');
   };
 
   const handleExportJson = () => {
     if (people.length === 0) return;
     const now = new Date();
-    const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
       2,
       '0'
     )}-${String(now.getDate()).padStart(2, '0')}`;
@@ -48,223 +267,298 @@ function App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `birthdays-${dateStamp}.json`;
+    link.download = `keepsake-birthdays-${stamp}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    setImportStatus({
-      type: 'success',
-      message: `Exported ${people.length} ${
-        people.length === 1 ? 'entry' : 'entries'
-      } to JSON.`,
-    });
+    addToast(`Exported ${people.length} entries to JSON`);
   };
 
-  const handleImportClick = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.click();
-    }
-  };
-
-  const handleImportFile = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-
+  const handleImportFile = async (file) => {
     try {
       const text = await file.text();
-      const restored = parseImportedBirthdays(text, DEFAULT_AVATAR);
+      const restored = parseImportedBirthdays(text);
       setPeople(restored);
       setSearchQuery('');
-      setImportStatus({
-        type: 'success',
-        message: `Restored ${restored.length} ${
+      setFilterBy('all');
+      addToast(
+        `Restored ${restored.length} ${
           restored.length === 1 ? 'birthday' : 'birthdays'
-        } from ${file.name}.`,
-      });
+        } from ${file.name}`
+      );
       if (
+        preferences.confettiEnabled &&
         restored.some(
-          (person) => getBirthdayInfo(person.birthday)?.daysLeft === 0
+          (p) => getBirthdayInfo(p.birthday, p.age)?.daysLeft === 0
         )
       ) {
         setConfettiBurstKey((prev) => prev + 1);
       }
     } catch (err) {
-      setImportStatus({
-        type: 'error',
-        message: err.message || 'Could not import the selected JSON file.',
-      });
+      addToast(err.message || 'Failed to import JSON file', { type: 'error' });
     }
   };
 
-  const normalizedQuery = searchQuery.trim().toLowerCase();
-  const filteredPeople = normalizedQuery
-    ? people.filter((person) =>
-        person.name.toLowerCase().includes(normalizedQuery)
-      )
-    : people;
+  const getFilteredAndSorted = (sourcePeople, activeFilterOverride = null) => {
+    const activeFilter = activeFilterOverride || filterBy;
+    const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const sortedPeople = [...filteredPeople].sort((a, b) => {
-    if (sortBy === 'name') {
-      return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-    }
-    if (sortBy === 'age-asc') {
-      const aAge = a.age ?? Number.POSITIVE_INFINITY;
-      const bAge = b.age ?? Number.POSITIVE_INFINITY;
-      return aAge - bAge || a.name.localeCompare(b.name);
-    }
-    if (sortBy === 'age-desc') {
-      const aAge = a.age ?? Number.NEGATIVE_INFINITY;
-      const bAge = b.age ?? Number.NEGATIVE_INFINITY;
-      return bAge - aAge || a.name.localeCompare(b.name);
-    }
-    const aDays = getBirthdayInfo(a.birthday)?.daysLeft ?? Number.POSITIVE_INFINITY;
-    const bDays = getBirthdayInfo(b.birthday)?.daysLeft ?? Number.POSITIVE_INFINITY;
-    return aDays - bDays || a.name.localeCompare(b.name);
-  });
+    const filtered = sourcePeople.filter((person) => {
+      if (normalizedQuery) {
+        const nameMatch = person.name.toLowerCase().includes(normalizedQuery);
+        const notesMatch = (person.notes || '')
+          .toLowerCase()
+          .includes(normalizedQuery);
+        if (!nameMatch && !notesMatch) return false;
+      }
+
+      const info = getBirthdayInfo(person.birthday, person.age);
+      if (activeFilter === 'today') {
+        return info?.daysLeft === 0;
+      }
+      if (activeFilter === 'soon') {
+        return info && info.daysLeft <= 30;
+      }
+      if (activeFilter === 'favorites') {
+        return Boolean(person.favorite);
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'name') {
+        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      }
+      if (sortBy === 'age-asc') {
+        const aAge = a.age ?? Number.POSITIVE_INFINITY;
+        const bAge = b.age ?? Number.POSITIVE_INFINITY;
+        return aAge - bAge || a.name.localeCompare(b.name);
+      }
+      if (sortBy === 'age-desc') {
+        const aAge = a.age ?? Number.NEGATIVE_INFINITY;
+        const bAge = b.age ?? Number.NEGATIVE_INFINITY;
+        return bAge - aAge || a.name.localeCompare(b.name);
+      }
+      const aDays =
+        getBirthdayInfo(a.birthday, a.age)?.daysLeft ?? Number.POSITIVE_INFINITY;
+      const bDays =
+        getBirthdayInfo(b.birthday, b.age)?.daysLeft ?? Number.POSITIVE_INFINITY;
+      return aDays - bDays || a.name.localeCompare(b.name);
+    });
+  };
+
+  const collectionPeople = getFilteredAndSorted(people);
+  const favoritePeople = getFilteredAndSorted(
+    people.filter((p) => p.favorite),
+    'all'
+  );
+
+  const triggerConfetti = () => {
+    setConfettiBurstKey((prev) => prev + 1);
+  };
 
   return (
-    <main>
-      <section className="container">
-        <div className="container-header">
-          <h3>
-            {people.length} {people.length === 1 ? 'birthday' : 'birthdays'} today
-          </h3>
-          <button
-            type="button"
-            className="add-btn"
-            onClick={() => setIsModalOpen(true)}
-          >
-            + Add Birthday
-          </button>
-        </div>
-
-        <div className="controls-row">
-          <div className="search-wrapper">
-            <svg
-              className="search-icon"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              type="text"
-              className="search-input"
-              placeholder="Search by name..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search birthdays by name"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-              >
-                &times;
-              </button>
-            )}
-          </div>
-
-          <select
-            className="sort-select"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            aria-label="Sort birthdays"
-          >
-            <option value="upcoming">Upcoming date</option>
-            <option value="name">Name (A–Z)</option>
-            <option value="age-asc">Age (youngest)</option>
-            <option value="age-desc">Age (oldest)</option>
-          </select>
-        </div>
-
-        {people.length === 0 ? (
-          <p className="empty-state">
-            No birthdays listed. Click &ldquo;+ Add Birthday&rdquo; to add one.
-          </p>
-        ) : sortedPeople.length > 0 ? (
-          <List people={sortedPeople} onRemove={handleRemovePerson} />
-        ) : (
-          <p className="empty-state">
-            No birthdays match &ldquo;{searchQuery.trim()}&rdquo;.
-          </p>
-        )}
-
-        {importStatus && (
-          <div
-            className={`import-feedback ${
-              importStatus.type === 'error' ? 'is-error' : 'is-success'
-            }`}
-            role={importStatus.type === 'error' ? 'alert' : 'status'}
-          >
-            <span>{importStatus.message}</span>
-            <button
-              type="button"
-              className="import-feedback-close"
-              onClick={() => setImportStatus(null)}
-              aria-label="Dismiss message"
-            >
-              &times;
-            </button>
-          </div>
-        )}
-
-        <div className="data-actions">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="visually-hidden"
-            onChange={handleImportFile}
-            aria-label="Import birthdays JSON file"
-          />
-          <button
-            type="button"
-            className="data-btn"
-            onClick={handleImportClick}
-          >
-            Import JSON
-          </button>
-          <button
-            type="button"
-            className="data-btn"
-            onClick={handleExportJson}
-            disabled={people.length === 0}
-          >
-            Export JSON
-          </button>
-        </div>
-
-        <button
-          type="button"
-          className="clear-btn"
-          onClick={handleClearAll}
-          disabled={people.length === 0}
-        >
-          clear all
-        </button>
-      </section>
-
-      <AddBirthdayModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onAdd={handleAddPerson}
+    <div className="app-shell">
+      <Sidebar
+        activeView={activeView}
+        onSelectView={setActiveView}
+        counts={stats}
+        userProfile={userProfile}
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
-      <ConfettiBurst active={hasBirthdayToday} burstKey={confettiBurstKey} />
-    </main>
+      <div className="workspace-main">
+        <TopBar
+          activeView={activeView}
+          theme={theme}
+          onToggleTheme={() =>
+            setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+          }
+          onOpenAddModal={() => handleOpenAddModal()}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        />
+
+        <main className="content-container">
+          {activeView === 'dashboard' && (
+            <>
+              <HeroSection
+                userName={userProfile.name}
+                todayCount={todayPeople.length}
+                onOpenAddModal={() => handleOpenAddModal()}
+                onCelebrate={triggerConfetti}
+              />
+
+              <StatsGrid stats={stats} />
+
+              <div className="dashboard-split">
+                <TodaySpotlight
+                  todayPeople={todayPeople}
+                  onOpenGreeting={(person) => setGreetingPerson(person)}
+                  onEditPerson={handleOpenEditModal}
+                  onOpenAddModal={() => handleOpenAddModal()}
+                />
+
+                <UpcomingTimeline
+                  people={people}
+                  limit={5}
+                  onViewAll={() => setActiveView('upcoming')}
+                  onSelectPerson={handleOpenEditModal}
+                />
+              </div>
+
+              <BirthdayCollection
+                people={collectionPeople}
+                totalCount={people.length}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                sortBy={sortBy}
+                onSortChange={setSortBy}
+                filterBy={filterBy}
+                onFilterChange={setFilterBy}
+                viewMode={viewMode}
+                onViewModeChange={setViewMode}
+                onToggleFavorite={handleToggleFavorite}
+                onEdit={handleOpenEditModal}
+                onDelete={handleDeletePerson}
+                onOpenGreeting={(person) => setGreetingPerson(person)}
+                onOpenAddModal={() => handleOpenAddModal()}
+                onImportFile={handleImportFile}
+                onExportJson={handleExportJson}
+                onClearAll={handleClearAll}
+                searchInputRef={searchInputRef}
+              />
+            </>
+          )}
+
+          {activeView === 'all' && (
+            <BirthdayCollection
+              title="All Birthdays"
+              subtitle="Complete directory of everyone in your celebration circle."
+              people={collectionPeople}
+              totalCount={people.length}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              sortBy={sortBy}
+              onSortChange={setSortBy}
+              filterBy={filterBy}
+              onFilterChange={setFilterBy}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              onToggleFavorite={handleToggleFavorite}
+              onEdit={handleOpenEditModal}
+              onDelete={handleDeletePerson}
+              onOpenGreeting={(person) => setGreetingPerson(person)}
+              onOpenAddModal={() => handleOpenAddModal()}
+              onImportFile={handleImportFile}
+              onExportJson={handleExportJson}
+              onClearAll={handleClearAll}
+              searchInputRef={searchInputRef}
+            />
+          )}
+
+          {activeView === 'upcoming' && (
+            <UpcomingTimeline
+              people={people}
+              limit={people.length || 10}
+              title="Upcoming Celebrations"
+              subtitle="Full chronological timeline sorted by days remaining."
+              onSelectPerson={handleOpenEditModal}
+            />
+          )}
+
+          {activeView === 'calendar' && (
+            <CalendarView
+              people={people}
+              onAddForDate={(monthDay) => handleOpenAddModal(monthDay)}
+              onEditPerson={handleOpenEditModal}
+              onOpenGreeting={(person) => setGreetingPerson(person)}
+            />
+          )}
+
+          {activeView === 'favorites' && (
+            <BirthdayCollection
+              title="Favorites"
+              subtitle="Quick access to the people closest to you."
+              people={favoritePeople}
+              totalCount={stats.favorites}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              sortBy={sortBy}
+              onSortChange={setSortBy}
+              filterBy="favorites"
+              onFilterChange={setFilterBy}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              onToggleFavorite={handleToggleFavorite}
+              onEdit={handleOpenEditModal}
+              onDelete={handleDeletePerson}
+              onOpenGreeting={(person) => setGreetingPerson(person)}
+              onOpenAddModal={() => handleOpenAddModal()}
+              onImportFile={handleImportFile}
+              onExportJson={handleExportJson}
+              onClearAll={handleClearAll}
+              showFilterTabs={false}
+              searchInputRef={searchInputRef}
+            />
+          )}
+
+          {activeView === 'settings' && (
+            <SettingsView
+              theme={theme}
+              onToggleTheme={() =>
+                setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))
+              }
+              userProfile={userProfile}
+              onUpdateProfile={(patch) =>
+                setUserProfile((prev) => ({ ...prev, ...patch }))
+              }
+              preferences={preferences}
+              onUpdatePreferences={(patch) => {
+                setPreferences((prev) => ({ ...prev, ...patch }));
+                if (patch.defaultView) {
+                  setViewMode(patch.defaultView);
+                }
+              }}
+              totalCount={people.length}
+              onImportFile={handleImportFile}
+              onExportJson={handleExportJson}
+              onResetSampleData={handleResetSampleData}
+              onClearAll={handleClearAll}
+            />
+          )}
+        </main>
+      </div>
+
+      <AddBirthdayModal
+        isOpen={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingPerson(null);
+          setPrefillMonthDay(null);
+        }}
+        onSave={handleSavePerson}
+        editingPerson={editingPerson}
+        prefillMonthDay={prefillMonthDay}
+      />
+
+      <GreetingModal
+        person={greetingPerson}
+        defaultTone={preferences.greetingTone}
+        onClose={() => setGreetingPerson(null)}
+        onCopySuccess={(personName) =>
+          addToast(`Copied birthday greeting for ${personName}`)
+        }
+      />
+
+      <ConfettiBurst
+        active={preferences.confettiEnabled && todayPeople.length > 0}
+        burstKey={confettiBurstKey}
+      />
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </div>
   );
 }
 

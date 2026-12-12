@@ -1,19 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 
 const CONFETTI_COLORS = [
-  '#f28ab2',
-  '#ff6b9d',
-  '#ffd166',
-  '#06d6a0',
-  '#4cc9f0',
-  '#a78bfa',
+  '#7655D9',
+  '#FF8B91',
+  '#FFC7AA',
+  '#E9E1FF',
+  '#FFD166',
+  '#4CC9F0',
 ];
 
 const ConfettiBurst = ({ active, burstKey }) => {
   const canvasRef = useRef(null);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || burstKey <= 0) return;
 
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
@@ -33,23 +33,20 @@ const ConfettiBurst = ({ active, burstKey }) => {
     resize();
     window.addEventListener('resize', resize);
 
-    const particleCount = 75;
-    const particles = Array.from({ length: particleCount }, () => {
-      const spreadX = (Math.random() - 0.5) * 10;
-      return {
-        x: window.innerWidth * (0.2 + Math.random() * 0.6),
-        y: window.innerHeight * 0.15 + Math.random() * 40,
-        vx: spreadX,
-        vy: -(4 + Math.random() * 6),
-        size: 6 + Math.random() * 5,
-        color:
-          CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-        rotation: Math.random() * Math.PI * 2,
-        rotationSpeed: (Math.random() - 0.5) * 0.2,
-        opacity: 1,
-        isCircle: Math.random() > 0.7,
-      };
-    });
+    const particleCount = 85;
+    const particles = Array.from({ length: particleCount }, () => ({
+      x: window.innerWidth * (0.2 + Math.random() * 0.6),
+      y: window.innerHeight * 0.16 + Math.random() * 40,
+      vx: (Math.random() - 0.5) * 11,
+      vy: -(4 + Math.random() * 6),
+      size: 6 + Math.random() * 5,
+      color:
+        CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+      rotation: Math.random() * Math.PI * 2,
+      rotationSpeed: (Math.random() - 0.5) * 0.22,
+      opacity: 1,
+      isCircle: Math.random() > 0.68,
+    }));
 
     let animationId;
     const startTime = performance.now();
@@ -61,7 +58,7 @@ const ConfettiBurst = ({ active, burstKey }) => {
 
       let anyVisible = false;
       for (const p of particles) {
-        p.vy += 0.18; // gravity
+        p.vy += 0.18;
         p.vx *= 0.99;
         p.x += p.vx;
         p.y += p.vy;
@@ -74,7 +71,7 @@ const ConfettiBurst = ({ active, burstKey }) => {
           );
         }
 
-        if (p.opacity > 0 && p.y < canvas.height + 20) {
+        if (p.opacity > 0 && p.y < canvas.height + 24) {
           anyVisible = true;
           ctx.save();
           ctx.globalAlpha = p.opacity;

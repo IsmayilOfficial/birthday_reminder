@@ -1,17 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import data from './data';
 import List from './List';
-import AddBirthdayModal from './AddBirthdayModal';
-import { getBirthdayInfo } from './utils/birthday';
+import AddBirthdayModal, { DEFAULT_AVATAR } from './AddBirthdayModal';
+import ConfettiBurst from './ConfettiBurst';
+import { getBirthdayInfo, parseImportedBirthdays } from './utils/birthday';
 
 function App() {
   const [people, setPeople] = useState(data);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('upcoming');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [confettiBurstKey, setConfettiBurstKey] = useState(1);
+  const [importStatus, setImportStatus] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const hasBirthdayToday = people.some(
+    (person) => getBirthdayInfo(person.birthday)?.daysLeft === 0
+  );
 
   const handleAddPerson = (newPerson) => {
     setPeople((prevPeople) => [...prevPeople, newPerson]);
+    setImportStatus(null);
+    if (getBirthdayInfo(newPerson.birthday)?.daysLeft === 0) {
+      setConfettiBurstKey((prev) => prev + 1);
+    }
   };
 
   const handleRemovePerson = (id) => {
@@ -21,6 +33,69 @@ function App() {
   const handleClearAll = () => {
     setPeople([]);
     setSearchQuery('');
+    setImportStatus(null);
+  };
+
+  const handleExportJson = () => {
+    if (people.length === 0) return;
+    const now = new Date();
+    const dateStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+    const payload = JSON.stringify(people, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `birthdays-${dateStamp}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setImportStatus({
+      type: 'success',
+      message: `Exported ${people.length} ${
+        people.length === 1 ? 'entry' : 'entries'
+      } to JSON.`,
+    });
+  };
+
+  const handleImportClick = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleImportFile = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const restored = parseImportedBirthdays(text, DEFAULT_AVATAR);
+      setPeople(restored);
+      setSearchQuery('');
+      setImportStatus({
+        type: 'success',
+        message: `Restored ${restored.length} ${
+          restored.length === 1 ? 'birthday' : 'birthdays'
+        } from ${file.name}.`,
+      });
+      if (
+        restored.some(
+          (person) => getBirthdayInfo(person.birthday)?.daysLeft === 0
+        )
+      ) {
+        setConfettiBurstKey((prev) => prev + 1);
+      }
+    } catch (err) {
+      setImportStatus({
+        type: 'error',
+        message: err.message || 'Could not import the selected JSON file.',
+      });
+    }
   };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -35,10 +110,14 @@ function App() {
       return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
     }
     if (sortBy === 'age-asc') {
-      return a.age - b.age || a.name.localeCompare(b.name);
+      const aAge = a.age ?? Number.POSITIVE_INFINITY;
+      const bAge = b.age ?? Number.POSITIVE_INFINITY;
+      return aAge - bAge || a.name.localeCompare(b.name);
     }
     if (sortBy === 'age-desc') {
-      return b.age - a.age || a.name.localeCompare(b.name);
+      const aAge = a.age ?? Number.NEGATIVE_INFINITY;
+      const bAge = b.age ?? Number.NEGATIVE_INFINITY;
+      return bAge - aAge || a.name.localeCompare(b.name);
     }
     const aDays = getBirthdayInfo(a.birthday)?.daysLeft ?? Number.POSITIVE_INFINITY;
     const bDays = getBirthdayInfo(b.birthday)?.daysLeft ?? Number.POSITIVE_INFINITY;
@@ -123,6 +202,51 @@ function App() {
           </p>
         )}
 
+        {importStatus && (
+          <div
+            className={`import-feedback ${
+              importStatus.type === 'error' ? 'is-error' : 'is-success'
+            }`}
+            role={importStatus.type === 'error' ? 'alert' : 'status'}
+          >
+            <span>{importStatus.message}</span>
+            <button
+              type="button"
+              className="import-feedback-close"
+              onClick={() => setImportStatus(null)}
+              aria-label="Dismiss message"
+            >
+              &times;
+            </button>
+          </div>
+        )}
+
+        <div className="data-actions">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="visually-hidden"
+            onChange={handleImportFile}
+            aria-label="Import birthdays JSON file"
+          />
+          <button
+            type="button"
+            className="data-btn"
+            onClick={handleImportClick}
+          >
+            Import JSON
+          </button>
+          <button
+            type="button"
+            className="data-btn"
+            onClick={handleExportJson}
+            disabled={people.length === 0}
+          >
+            Export JSON
+          </button>
+        </div>
+
         <button
           type="button"
           className="clear-btn"
@@ -138,6 +262,8 @@ function App() {
         onClose={() => setIsModalOpen(false)}
         onAdd={handleAddPerson}
       />
+
+      <ConfettiBurst active={hasBirthdayToday} burstKey={confettiBurstKey} />
     </main>
   );
 }

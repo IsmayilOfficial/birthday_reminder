@@ -1,4 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import {
+  FULL_MONTH_NAMES,
+  getDaysInMonth,
+  calculateAge,
+  getBirthdayInfo,
+} from './utils/birthday';
 
 const DEFAULT_AVATAR =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='40' fill='%23fce4ec'/%3E%3Ccircle cx='40' cy='31' r='13' fill='%23f28ab2'/%3E%3Cpath d='M16 68c0-13.255 10.745-22 24-22s24 8.745 24 22' fill='%23f28ab2'/%3E%3C/svg%3E";
@@ -22,9 +28,12 @@ const getTodayDateString = () => {
 };
 
 const AddBirthdayModal = ({ isOpen, onClose, onAdd }) => {
+  const now = new Date();
   const [name, setName] = useState('');
-  const [age, setAge] = useState('');
-  const [birthday, setBirthday] = useState(getTodayDateString);
+  const [monthDayOnly, setMonthDayOnly] = useState(false);
+  const [birthDate, setBirthDate] = useState('');
+  const [month, setMonth] = useState(String(now.getMonth() + 1));
+  const [day, setDay] = useState(String(now.getDate()));
   const [image, setImage] = useState('');
   const [error, setError] = useState('');
   const [previewFailed, setPreviewFailed] = useState(false);
@@ -60,23 +69,72 @@ const AddBirthdayModal = ({ isOpen, onClose, onAdd }) => {
       ? trimmedImage
       : DEFAULT_AVATAR;
 
+  const selectedMonthIndex = Number(month) - 1;
+  const maxDays = getDaysInMonth(selectedMonthIndex);
+  const effectiveDay = Math.min(Number(day) || 1, maxDays);
+
+  const activeBirthdayValue = monthDayOnly
+    ? `${String(Number(month)).padStart(2, '0')}-${String(effectiveDay).padStart(2, '0')}`
+    : birthDate;
+
+  const birthdayInfo = getBirthdayInfo(activeBirthdayValue);
+  const computedAge = monthDayOnly ? null : calculateAge(birthDate);
+
+  const handleMonthChange = (newMonth) => {
+    setMonth(newMonth);
+    const nextMax = getDaysInMonth(Number(newMonth) - 1);
+    if (Number(day) > nextMax) {
+      setDay(String(nextMax));
+    }
+    if (error) setError('');
+  };
+
+  const handleToggleMode = () => {
+    if (!monthDayOnly && birthDate) {
+      const parts = birthDate.split('-').map(Number);
+      if (parts.length === 3 && parts[1] >= 1 && parts[2] >= 1) {
+        setMonth(String(parts[1]));
+        setDay(String(parts[2]));
+      }
+    }
+    setMonthDayOnly((prev) => !prev);
+    if (error) setError('');
+  };
+
+  const handleGenerateAvatar = () => {
+    const baseSeed =
+      name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '') || 'birthday';
+    const randomSuffix = Math.random().toString(36).slice(2, 8);
+    const seed = encodeURIComponent(`${baseSeed}-${randomSuffix}`);
+    const avatarUrl = `https://api.dicebear.com/9.x/avataaars/svg?seed=${seed}&backgroundColor=ffd5dc,c0aede,b6e3f4,ffdfbf,d1d4f9`;
+    setImage(avatarUrl);
+    setPreviewFailed(false);
+    if (error) setError('');
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     const trimmedName = name.trim();
-    const parsedAge = Number(age);
 
     if (!trimmedName) {
       setError('Please enter a name.');
       return;
     }
-    if (!age || Number.isNaN(parsedAge) || parsedAge < 1 || parsedAge > 150) {
-      setError('Please enter a valid age between 1 and 150.');
-      return;
+
+    if (!monthDayOnly) {
+      if (!birthDate) {
+        setError('Please select a birth date (or switch to month & day only).');
+        return;
+      }
+      if (birthDate > getTodayDateString()) {
+        setError('Birth date cannot be in the future.');
+        return;
+      }
     }
-    if (!birthday) {
-      setError('Please select a birthday date.');
-      return;
-    }
+
     if (trimmedImage && !isValidPhotoUrl(trimmedImage)) {
       setError('Photo URL must start with http:// or https://.');
       return;
@@ -85,14 +143,17 @@ const AddBirthdayModal = ({ isOpen, onClose, onAdd }) => {
     onAdd({
       id: Date.now(),
       name: trimmedName,
-      age: Math.floor(parsedAge),
-      birthday,
+      age: computedAge,
+      birthday: activeBirthdayValue,
       image: trimmedImage || DEFAULT_AVATAR,
     });
 
+    const resetNow = new Date();
     setName('');
-    setAge('');
-    setBirthday(getTodayDateString());
+    setBirthDate('');
+    setMonth(String(resetNow.getMonth() + 1));
+    setDay(String(resetNow.getDate()));
+    setMonthDayOnly(false);
     setImage('');
     setError('');
     setPreviewFailed(false);
@@ -131,7 +192,33 @@ const AddBirthdayModal = ({ isOpen, onClose, onAdd }) => {
               onError={() => setPreviewFailed(true)}
             />
             <div className="form-group photo-url-group">
-              <label htmlFor="birthday-photo">Photo URL (optional)</label>
+              <div className="birthday-label-row">
+                <label htmlFor="birthday-photo">Photo URL (optional)</label>
+                <button
+                  type="button"
+                  className="mode-toggle-btn"
+                  onClick={handleGenerateAvatar}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="16 3 21 3 21 8" />
+                    <line x1="4" y1="20" x2="21" y2="3" />
+                    <polyline points="21 16 21 21 16 21" />
+                    <line x1="15" y1="15" x2="21" y2="21" />
+                    <line x1="4" y1="4" x2="9" y2="9" />
+                  </svg>
+                  Random avatar
+                </button>
+              </div>
               <input
                 id="birthday-photo"
                 type="url"
@@ -162,37 +249,73 @@ const AddBirthdayModal = ({ isOpen, onClose, onAdd }) => {
             />
           </div>
 
-          <div className="form-row-2">
-            <div className="form-group">
-              <label htmlFor="birthday-age">Age</label>
-              <input
-                id="birthday-age"
-                type="number"
-                min="1"
-                max="150"
-                placeholder="e.g. 28"
-                value={age}
-                onChange={(e) => {
-                  setAge(e.target.value);
-                  if (error) setError('');
-                }}
-                required
-              />
+          <div className="form-group">
+            <div className="birthday-label-row">
+              <label htmlFor={monthDayOnly ? 'birthday-month' : 'birthday-date'}>
+                {monthDayOnly ? 'Birthday (Month & Day)' : 'Date of Birth'}
+              </label>
+              <button
+                type="button"
+                className="mode-toggle-btn"
+                onClick={handleToggleMode}
+              >
+                {monthDayOnly ? 'Use full birth date' : 'Month & day only'}
+              </button>
             </div>
 
-            <div className="form-group">
-              <label htmlFor="birthday-date">Birthday</label>
+            {monthDayOnly ? (
+              <div className="form-row-2">
+                <select
+                  id="birthday-month"
+                  value={month}
+                  onChange={(e) => handleMonthChange(e.target.value)}
+                  aria-label="Birth month"
+                >
+                  {FULL_MONTH_NAMES.map((monthName, idx) => (
+                    <option key={monthName} value={String(idx + 1)}>
+                      {monthName}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  id="birthday-day"
+                  value={String(effectiveDay)}
+                  onChange={(e) => {
+                    setDay(e.target.value);
+                    if (error) setError('');
+                  }}
+                  aria-label="Birth day"
+                >
+                  {Array.from({ length: maxDays }, (_, idx) => idx + 1).map(
+                    (dayNum) => (
+                      <option key={dayNum} value={String(dayNum)}>
+                        {dayNum}
+                      </option>
+                    )
+                  )}
+                </select>
+              </div>
+            ) : (
               <input
                 id="birthday-date"
                 type="date"
-                value={birthday}
+                max={getTodayDateString()}
+                value={birthDate}
                 onChange={(e) => {
-                  setBirthday(e.target.value);
+                  setBirthDate(e.target.value);
                   if (error) setError('');
                 }}
                 required
               />
-            </div>
+            )}
+
+            {birthdayInfo && (
+              <p className="birthday-preview-note">
+                {birthdayInfo.countdownText}
+                {computedAge !== null ? ` · Age ${computedAge}` : ''}
+              </p>
+            )}
           </div>
 
           {error && (

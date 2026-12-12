@@ -8,9 +8,24 @@ const List = ({ people, onRemove }) => {
       {people.map((person) => {
         const { id, name, age, birthday, image } = person;
         const birthdayInfo = getBirthdayInfo(birthday);
+        const isToday = birthdayInfo?.daysLeft === 0;
 
         return (
-          <article key={id} className="person">
+          <article
+            key={id}
+            className={`person${isToday ? ' is-birthday-today' : ''}`}
+          >
+            {isToday && (
+              <div className="card-confetti" aria-hidden="true">
+                <span className="confetti-dot c1" />
+                <span className="confetti-dot c2" />
+                <span className="confetti-dot c3" />
+                <span className="confetti-dot c4" />
+                <span className="confetti-dot c5" />
+                <span className="confetti-dot c6" />
+              </div>
+            )}
+
             <img
               src={image || DEFAULT_AVATAR}
               alt={name}
@@ -20,13 +35,23 @@ const List = ({ people, onRemove }) => {
                 }
               }}
             />
-            <div>
-              <h4>{name}</h4>
-              <p>{age} years</p>
+            <div className="person-info">
+              <div className="person-title-row">
+                <h4>{name}</h4>
+                {isToday && (
+                  <span className="birthday-badge">
+                    <span role="img" aria-label="Birthday cake">
+                      🎂
+                    </span>{' '}
+                    Birthday Today!
+                  </span>
+                )}
+              </div>
+              {age !== null && age !== undefined && <p>{age} years</p>}
               {birthdayInfo && (
                 <p
                   className={`birthday-countdown${
-                    birthdayInfo.daysLeft === 0 ? ' is-today' : ''
+                    isToday ? ' is-today' : ''
                   }`}
                 >
                   {birthdayInfo.countdownText}

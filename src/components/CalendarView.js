@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
 import {
   FULL_MONTH_NAMES,
+  RELATIONSHIP_GROUPS,
   DEFAULT_AVATAR,
   getBirthdayInfo,
   parseBirthdayParts,
+  getGiftSummary,
 } from '../utils/birthday';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
   PlusIcon,
   GiftIcon,
+  ShoppingBagIcon,
+  CalendarExportIcon,
   EditIcon,
 } from './Icons';
 
@@ -20,18 +24,26 @@ const CalendarView = ({
   onAddForDate,
   onEditPerson,
   onOpenGreeting,
+  onOpenGifts,
+  onExportCalendarIcs,
+  onExportPersonIcs,
 }) => {
   const now = new Date();
   const [viewYear, setViewYear] = useState(now.getFullYear());
   const [viewMonth, setViewMonth] = useState(now.getMonth());
   const [selectedDay, setSelectedDay] = useState(now.getDate());
+  const [groupFilter, setGroupFilter] = useState('all');
+
+  const visiblePeople =
+    groupFilter === 'all'
+      ? people
+      : people.filter((p) => (p.group || 'Friends') === groupFilter);
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
 
-  // Map day-of-month -> people with birthdays in viewMonth
   const birthdaysByDay = {};
-  people.forEach((person) => {
+  visiblePeople.forEach((person) => {
     const parsed = parseBirthdayParts(person.birthday);
     if (!parsed) return;
     if (parsed.monthIndex === viewMonth) {
@@ -71,7 +83,7 @@ const CalendarView = ({
   const safeSelectedDay = Math.min(selectedDay, daysInMonth);
   const selectedDayPeople = birthdaysByDay[safeSelectedDay] || [];
 
-  const upcomingPreview = [...people]
+  const upcomingPreview = [...visiblePeople]
     .map((person) => ({
       person,
       info: getBirthdayInfo(person.birthday, person.age),
@@ -92,8 +104,36 @@ const CalendarView = ({
         <div>
           <h2 className="section-title">Birthday Calendar</h2>
           <p className="section-subtitle">
-            Browse birthdays by month and inspect any day for celebration details.
+            Browse birthdays by month, filter by group, or export recurring .ics reminders.
           </p>
+        </div>
+
+        <div className="utility-btn-group">
+          <select
+            className="toolbar-select"
+            value={groupFilter}
+            onChange={(e) => setGroupFilter(e.target.value)}
+            aria-label="Filter calendar by group"
+          >
+            <option value="all">All groups</option>
+            {RELATIONSHIP_GROUPS.map((groupName) => (
+              <option key={groupName} value={groupName}>
+                {groupName}
+              </option>
+            ))}
+          </select>
+
+          {onExportCalendarIcs && (
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={onExportCalendarIcs}
+              disabled={people.length === 0}
+            >
+              <CalendarExportIcon />
+              <span>Export .ics</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -228,6 +268,7 @@ const CalendarView = ({
               <div className="timeline-list">
                 {selectedDayPeople.map((person) => {
                   const info = getBirthdayInfo(person.birthday, person.age);
+                  const giftSummary = getGiftSummary(person.gifts);
                   return (
                     <div key={person.id} className="timeline-row">
                       <img
@@ -244,12 +285,28 @@ const CalendarView = ({
                       <div className="timeline-info">
                         <div className="timeline-name">{person.name}</div>
                         <div className="timeline-detail">
-                          {info?.turningAge !== null &&
-                          info?.turningAge !== undefined
-                            ? `Turning ${info.turningAge}`
-                            : 'Birthday celebration'}
+                          {person.group || 'Friends'}
+                          {info &&
+                          info.turningAge !== null &&
+                          info.turningAge !== undefined
+                            ? ` · Turning ${info.turningAge}`
+                            : ''}
+                          {giftSummary.totalItems > 0
+                            ? ` · ${giftSummary.acquiredCount}/${giftSummary.totalItems} gifts`
+                            : ''}
                         </div>
                       </div>
+                      {onOpenGifts && (
+                        <button
+                          type="button"
+                          className="card-icon-btn"
+                          onClick={() => onOpenGifts(person)}
+                          aria-label={`Gift checklist for ${person.name}`}
+                          title="Gift checklist"
+                        >
+                          <ShoppingBagIcon />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="card-icon-btn"
@@ -259,6 +316,17 @@ const CalendarView = ({
                       >
                         <GiftIcon />
                       </button>
+                      {onExportPersonIcs && (
+                        <button
+                          type="button"
+                          className="card-icon-btn"
+                          onClick={() => onExportPersonIcs(person)}
+                          aria-label={`Export calendar event for ${person.name}`}
+                          title="Download .ics reminder"
+                        >
+                          <CalendarExportIcon />
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="card-icon-btn"
@@ -293,7 +361,9 @@ const CalendarView = ({
                   />
                   <div className="timeline-info">
                     <div className="timeline-name">{person.name}</div>
-                    <div className="timeline-detail">{info.dateLabel}</div>
+                    <div className="timeline-detail">
+                      {person.group || 'Friends'} · {info.dateLabel}
+                    </div>
                   </div>
                   <span className="timeline-countdown">{info.countdownText}</span>
                 </div>

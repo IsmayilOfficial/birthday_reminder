@@ -28,8 +28,37 @@ export const FULL_MONTH_NAMES = [
   'December',
 ];
 
+export const RELATIONSHIP_GROUPS = ['Family', 'Friends', 'Work', 'Other'];
+
+export const GIFT_STATUSES = [
+  { id: 'idea', label: 'Idea' },
+  { id: 'bought', label: 'Bought' },
+  { id: 'wrapped', label: 'Wrapped' },
+  { id: 'given', label: 'Given' },
+];
+
+export const REMINDER_LEAD_OPTIONS = [
+  { value: 0, label: 'Same day (9:00 AM)' },
+  { value: 1, label: '1 day before' },
+  { value: 3, label: '3 days before' },
+  { value: 7, label: '1 week before' },
+  { value: 14, label: '2 weeks before' },
+  { value: 30, label: '1 month before' },
+];
+
+export const CURRENCY_OPTIONS = [
+  { value: '$', label: 'USD ($)' },
+  { value: '€', label: 'EUR (€)' },
+  { value: '£', label: 'GBP (£)' },
+  { value: '¥', label: 'JPY (¥)' },
+];
+
 export const DEFAULT_AVATAR =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23E9E1FF'/%3E%3Cstop offset='100%25' stop-color='%23FFC7AA'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='80' height='80' rx='40' fill='url(%23g)'/%3E%3Ccircle cx='40' cy='31' r='13' fill='%237655D9'/%3E%3Cpath d='M16 68c0-13.255 10.745-22 24-22s24 8.745 24 22' fill='%237655D9'/%3E%3C/svg%3E";
+
+const VALID_GROUP_SET = new Set(RELATIONSHIP_GROUPS);
+const VALID_GIFT_STATUS_SET = new Set(GIFT_STATUSES.map((s) => s.id));
+const VALID_LEAD_VALUES = new Set(REMINDER_LEAD_OPTIONS.map((o) => o.value));
 
 export const getDaysInMonth = (monthIndex, year = 2024) => {
   return new Date(year, monthIndex + 1, 0).getDate();
@@ -49,7 +78,130 @@ export const getGreetingByHour = (hour = new Date().getHours()) => {
   return 'Good evening';
 };
 
-export const calculateAge = (birthday) => {
+export const formatCurrency = (amount, symbol = '$') => {
+  const safeAmount = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+  const formatted = safeAmount.toLocaleString('en-US', {
+    minimumFractionDigits: symbol === '¥' ? 0 : safeAmount % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: symbol === '¥' ? 0 : 2,
+  });
+  return `${symbol}${formatted}`;
+};
+
+export const getReminderLeadLabel = (days) => {
+  const num = Number(days);
+  const found = REMINDER_LEAD_OPTIONS.find((opt) => opt.value === num);
+  return found ? found.label : '1 week before';
+};
+
+export const resolveEffectiveLeadDays = (person, defaultLeadDays = 7) => {
+  if (
+    person &&
+    person.reminderDays !== null &&
+    person.reminderDays !== undefined &&
+    person.reminderDays !== '' &&
+    VALID_LEAD_VALUES.has(Number(person.reminderDays))
+  ) {
+    return Number(person.reminderDays);
+  }
+  return VALID_LEAD_VALUES.has(Number(defaultLeadDays))
+    ? Number(defaultLeadDays)
+    : 7;
+};
+
+export const isSafeWebUrl = (value) => {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+export const isSafeImageUrl = (value) => {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/')) {
+    return true;
+  }
+  return isSafeWebUrl(trimmed);
+};
+
+export const normalizeGift = (gift, fallbackId) => {
+  if (!gift || typeof gift !== 'object') return null;
+  const title = typeof gift.title === 'string' ? gift.title.trim() : '';
+  if (!title) return null;
+
+  const rawPrice = Number(gift.price);
+  const price =
+    Number.isFinite(rawPrice) && rawPrice >= 0
+      ? Math.round(rawPrice * 100) / 100
+      : 0;
+
+  const status = VALID_GIFT_STATUS_SET.has(gift.status) ? gift.status : 'idea';
+  const url = isSafeWebUrl(gift.url) ? gift.url.trim() : '';
+  const id =
+    (typeof gift.id === 'number' && Number.isFinite(gift.id)) ||
+    (typeof gift.id === 'string' && gift.id.trim())
+      ? gift.id
+      : fallbackId;
+
+  return { id, title, price, status, url };
+};
+
+export const getGiftSummary = (gifts = []) => {
+  const list = Array.isArray(gifts) ? gifts : [];
+  let ideaCount = 0;
+  let boughtCount = 0;
+  let wrappedCount = 0;
+  let givenCount = 0;
+  let plannedBudget = 0;
+  let spentAmount = 0;
+
+  list.forEach((gift) => {
+    const price = Number.isFinite(Number(gift.price)) && Number(gift.price) >= 0
+      ? Number(gift.price)
+      : 0;
+    plannedBudget += price;
+
+    if (gift.status === 'bought') {
+      boughtCount += 1;
+      spentAmount += price;
+    } else if (gift.status === 'wrapped') {
+      wrappedCount += 1;
+      spentAmount += price;
+    } else if (gift.status === 'given') {
+      givenCount += 1;
+      spentAmount += price;
+    } else {
+      ideaCount += 1;
+    }
+  });
+
+  const totalItems = list.length;
+  const acquiredCount = boughtCount + wrappedCount + givenCount;
+  const remainingBudget = Math.max(0, plannedBudget - spentAmount);
+  const readinessPct =
+    totalItems > 0 ? Math.round((acquiredCount / totalItems) * 100) : 0;
+
+  return {
+    totalItems,
+    ideaCount,
+    boughtCount,
+    wrappedCount,
+    givenCount,
+    acquiredCount,
+    plannedBudget: Math.round(plannedBudget * 100) / 100,
+    spentAmount: Math.round(spentAmount * 100) / 100,
+    remainingBudget: Math.round(remainingBudget * 100) / 100,
+    readinessPct,
+  };
+};
+
+export const calculateAge = (birthday, referenceDate = new Date()) => {
   if (!birthday) return null;
   const parts = birthday.split('-').map(Number);
   if (parts.length !== 3) return null;
@@ -63,15 +215,14 @@ export const calculateAge = (birthday) => {
     return null;
   }
 
-  const now = new Date();
-  const currentYear = now.getFullYear();
+  const currentYear = referenceDate.getFullYear();
   if (birthYear >= currentYear) {
     return null;
   }
 
   let age = currentYear - birthYear;
-  const currentMonth = now.getMonth() + 1;
-  const currentDay = now.getDate();
+  const currentMonth = referenceDate.getMonth() + 1;
+  const currentDay = referenceDate.getDate();
 
   if (
     currentMonth < birthMonth ||
@@ -115,13 +266,20 @@ export const parseBirthdayParts = (birthday) => {
   return { birthYear, monthIndex, day };
 };
 
-export const getBirthdayInfo = (birthday, explicitAge = null) => {
+export const getBirthdayInfo = (
+  birthday,
+  explicitAge = null,
+  referenceDate = new Date()
+) => {
   const parsed = parseBirthdayParts(birthday);
   if (!parsed) return null;
 
   const { monthIndex, day } = parsed;
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
   let nextBirthday = new Date(today.getFullYear(), monthIndex, day);
 
   if (nextBirthday < today) {
@@ -155,7 +313,7 @@ export const getBirthdayInfo = (birthday, explicitAge = null) => {
   const resolvedAge =
     explicitAge !== null && explicitAge !== undefined
       ? explicitAge
-      : calculateAge(birthday);
+      : calculateAge(birthday, referenceDate);
 
   const turningAge =
     resolvedAge !== null && resolvedAge !== undefined
@@ -179,22 +337,87 @@ export const getBirthdayInfo = (birthday, explicitAge = null) => {
   };
 };
 
-export const isSafeImageUrl = (value) => {
-  if (typeof value !== 'string') return false;
-  const trimmed = value.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('data:image/')) {
-    return true;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+export const isWithinReminderWindow = (
+  person,
+  defaultLeadDays = 7,
+  referenceDate = new Date()
+) => {
+  const info = getBirthdayInfo(person && person.birthday, person && person.age, referenceDate);
+  if (!info) return false;
+  const leadDays = resolveEffectiveLeadDays(person, defaultLeadDays);
+  return info.daysLeft <= leadDays;
 };
 
-export const parseImportedBirthdays = (rawText, fallbackAvatar = DEFAULT_AVATAR) => {
+export const normalizePerson = (item, fallbackId = Date.now()) => {
+  if (!item || typeof item !== 'object') return null;
+  const name = typeof item.name === 'string' ? item.name.trim() : '';
+  if (!name) return null;
+
+  const rawBirthday =
+    typeof item.birthday === 'string'
+      ? item.birthday.trim()
+      : typeof item.birthDate === 'string'
+        ? item.birthDate.trim()
+        : '';
+  const validBirthday = getBirthdayInfo(rawBirthday) ? rawBirthday : '';
+
+  let normalizedAge = null;
+  if (
+    typeof item.age === 'number' &&
+    Number.isFinite(item.age) &&
+    item.age >= 0 &&
+    item.age <= 150
+  ) {
+    normalizedAge = Math.floor(item.age);
+  } else if (
+    typeof item.age === 'string' &&
+    item.age.trim() !== '' &&
+    !Number.isNaN(Number(item.age))
+  ) {
+    const parsedAge = Number(item.age);
+    if (parsedAge >= 0 && parsedAge <= 150) {
+      normalizedAge = Math.floor(parsedAge);
+    }
+  } else if (validBirthday) {
+    normalizedAge = calculateAge(validBirthday);
+  }
+
+  const group = VALID_GROUP_SET.has(item.group) ? item.group : 'Friends';
+  const rawGifts = Array.isArray(item.gifts) ? item.gifts : [];
+  const gifts = rawGifts
+    .map((gift, idx) => normalizeGift(gift, `${fallbackId}-gift-${idx}`))
+    .filter(Boolean);
+
+  const reminderDays =
+    item.reminderDays !== null &&
+    item.reminderDays !== undefined &&
+    item.reminderDays !== '' &&
+    VALID_LEAD_VALUES.has(Number(item.reminderDays))
+      ? Number(item.reminderDays)
+      : null;
+
+  return {
+    id:
+      (typeof item.id === 'number' && Number.isFinite(item.id)) ||
+      (typeof item.id === 'string' && item.id.trim())
+        ? item.id
+        : fallbackId,
+    name,
+    age: normalizedAge,
+    birthday: validBirthday,
+    image: isSafeImageUrl(item.image) ? item.image.trim() : DEFAULT_AVATAR,
+    notes: typeof item.notes === 'string' ? item.notes.trim() : '',
+    favorite: Boolean(item.favorite),
+    group,
+    gifts,
+    reminderDays,
+  };
+};
+
+export const parseImportedBirthdays = (
+  rawText,
+  fallbackAvatar = DEFAULT_AVATAR
+) => {
   let parsed;
   try {
     parsed = JSON.parse(rawText);
@@ -204,9 +427,9 @@ export const parseImportedBirthdays = (rawText, fallbackAvatar = DEFAULT_AVATAR)
 
   const list = Array.isArray(parsed)
     ? parsed
-    : Array.isArray(parsed?.people)
+    : Array.isArray(parsed && parsed.people)
       ? parsed.people
-      : Array.isArray(parsed?.birthdays)
+      : Array.isArray(parsed && parsed.birthdays)
         ? parsed.birthdays
         : null;
 
@@ -221,57 +444,19 @@ export const parseImportedBirthdays = (rawText, fallbackAvatar = DEFAULT_AVATAR)
   const normalized = [];
 
   list.forEach((item, index) => {
-    if (!item || typeof item !== 'object') return;
-    if (typeof item.name !== 'string' || !item.name.trim()) return;
-
-    const rawBirthday =
-      typeof item.birthday === 'string'
-        ? item.birthday.trim()
-        : typeof item.birthDate === 'string'
-          ? item.birthDate.trim()
-          : '';
-    const validBirthday = getBirthdayInfo(rawBirthday) ? rawBirthday : '';
-
-    let normalizedAge = null;
-    if (
-      typeof item.age === 'number' &&
-      Number.isFinite(item.age) &&
-      item.age >= 0 &&
-      item.age <= 150
-    ) {
-      normalizedAge = Math.floor(item.age);
-    } else if (
-      typeof item.age === 'string' &&
-      item.age.trim() !== '' &&
-      !Number.isNaN(Number(item.age))
-    ) {
-      const parsedAge = Number(item.age);
-      if (parsedAge >= 0 && parsedAge <= 150) {
-        normalizedAge = Math.floor(parsedAge);
-      }
-    } else if (validBirthday) {
-      normalizedAge = calculateAge(validBirthday);
+    const entry = normalizePerson(item, baseId + index);
+    if (!entry) return;
+    if (!isSafeImageUrl(item.image)) {
+      entry.image = fallbackAvatar;
     }
 
-    let id =
-      (typeof item.id === 'number' && Number.isFinite(item.id)) ||
-      (typeof item.id === 'string' && item.id.trim())
-        ? item.id
-        : baseId + index;
-    while (usedIds.has(id)) {
-      id = `${baseId}-${index}-${usedIds.size}`;
+    let candidateId = entry.id;
+    while (usedIds.has(candidateId)) {
+      candidateId = `${baseId}-${index}-${usedIds.size}`;
     }
-    usedIds.add(id);
-
-    normalized.push({
-      id,
-      name: item.name.trim(),
-      age: normalizedAge,
-      birthday: validBirthday,
-      image: isSafeImageUrl(item.image) ? item.image.trim() : fallbackAvatar,
-      notes: typeof item.notes === 'string' ? item.notes.trim() : '',
-      favorite: Boolean(item.favorite),
-    });
+    entry.id = candidateId;
+    usedIds.add(candidateId);
+    normalized.push(entry);
   });
 
   if (normalized.length === 0) {
@@ -282,21 +467,25 @@ export const parseImportedBirthdays = (rawText, fallbackAvatar = DEFAULT_AVATAR)
 };
 
 export const generateBirthdayGreeting = (person, tone = 'warm') => {
-  const firstName = (person?.name || 'Friend').trim().split(' ')[0];
-  const info = getBirthdayInfo(person?.birthday, person?.age);
+  const firstName = ((person && person.name) || 'Friend').trim().split(' ')[0];
+  const info = getBirthdayInfo(
+    person && person.birthday,
+    person && person.age
+  );
   const agePhrase =
-    info?.turningAge !== null && info?.turningAge !== undefined
+    info && info.turningAge !== null && info.turningAge !== undefined
       ? ` on turning ${info.turningAge}`
       : '';
-  const noteHint = person?.notes
-    ? ` Hope your day includes plenty of what you love!`
-    : '';
+  const noteHint =
+    person && person.notes
+      ? ' Hope your day includes plenty of what you love!'
+      : '';
 
   switch (tone) {
     case 'playful':
-      return `Happy Birthday, ${firstName}! 🎉 Wishing you an unforgettable celebration${agePhrase}, extra cake, and zero inbox notifications today.${noteHint}`;
+      return `Happy Birthday, ${firstName}! Wishing you an unforgettable celebration${agePhrase}, extra cake, and zero inbox notifications today.${noteHint}`;
     case 'classic':
-      return `Warmest birthday wishes to you, ${person?.name || firstName}${agePhrase}. May the year ahead bring you continued health, happiness, and fulfillment.`;
+      return `Warmest birthday wishes to you, ${(person && person.name) || firstName}${agePhrase}. May the year ahead bring you continued health, happiness, and fulfillment.`;
     case 'short':
       return `Happy Birthday, ${firstName}! Wishing you the brightest year ahead.`;
     case 'warm':

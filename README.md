@@ -11,7 +11,7 @@
 
 </div>
 
-Birthday Reminder (**Keepsake**) is a single-page React application for organizing personal birthday lists in an editorial SaaS workspace. It combines live countdown calculations, today-birthday celebration spotlights with canvas confetti, an interactive monthly calendar, tone-based birthday greeting generation, light and dark themes, and portable JSON backup/restore—all persisted locally in the browser with zero external backend dependencies.
+Birthday Reminder (**Keepsake**) is a single-page React application for organizing personal birthday lists in an editorial SaaS workspace. It combines live countdown calculations, relationship groups (`Family`, `Friends`, `Work`, `Other`), structured gift checklists with budget and status tracking, recurring RFC 5545 `.ics` calendar exports with configurable reminder lead times, today-birthday celebration spotlights with canvas confetti, an interactive monthly calendar, tone-based birthday greeting generation, light and dark themes, and portable JSON backup/restore—all persisted locally in the browser with zero external backend dependencies.
 
 ---
 
@@ -112,20 +112,23 @@ All date arithmetic—including upcoming day countdowns, age calculations from `
 
 ### Implemented Features
 
-- **Multi-View Workspace**: Collapsible sidebar navigation switching between **Dashboard**, **All Birthdays**, **Upcoming**, **Calendar**, **Favorites**, and **Settings**.
+- **Multi-View Workspace**: Collapsible sidebar navigation switching between **Dashboard**, **All Birthdays**, **Upcoming**, **Calendar**, **Gift Planner**, **Favorites**, and **Settings**.
+- **Relationship Groups & Filtering**: Organize contacts into **Family**, **Friends**, **Work**, or **Other** with group filtering across the Collection, Calendar, and Gift Planner views.
+- **Gift Planner & Budget Checklists**: Track per-person gift ideas with estimated prices, optional product links (`http://`/`https://` validated), and status progression (`Idea` → `Bought` → `Wrapped` → `Given`), complete with live Planned/Spent/Remaining budget metrics and readiness progress bars (`GiftModal.js`, `GiftPlannerView.js`).
+- **Recurring `.ics` Calendar Export & Reminder Lead Times**: Configure a global default reminder lead time (same day, 1, 3, 7, 14, or 30 days before) or per-person overrides, highlight active reminders on cards and timelines, and download RFC 5545 yearly recurring `.ics` files (with `VALARM` notifications) for all birthdays or an individual contact (`src/utils/ics.js`).
 - **Hero & Animated Statistics**: Time-of-day greeting, live date display, custom inline SVG cake illustration, and 4 animated tabular counters (**Total Birthdays**, **Birthdays This Month**, **Upcoming Celebrations**, **Today's Birthdays**).
-- **Today's Birthdays Spotlight & Confetti**: Dedicated spotlight cards for anyone celebrating today with a canvas confetti animation (`ConfettiBurst.js`) and direct wish-writing workflow.
+- **Today's Birthdays Spotlight & Confetti**: Dedicated spotlight cards for anyone celebrating today with a canvas confetti animation (`ConfettiBurst.js`), gift readiness readout, and direct wish-writing workflow.
 - **Flexible Date & Age Tracking**: Supports both full `YYYY-MM-DD` birth dates (automatically computing current and turning age) and `MM-DD` dates via the **Month & day only** mode in `AddBirthdayModal.js`.
 - **Search, Filter, Sort & Layout Switch**:
-  - Instant search across names and notes (`/` keyboard shortcut).
-  - Segmented status filters (`All`, `Today`, `30 Days`, `Favorites`).
+  - Instant search across names, groups, notes, and gift titles (`/` keyboard shortcut).
+  - Segmented status filters (`All`, `Today`, `30 Days`, `Favorites`) and group dropdown.
   - Sorting by upcoming date, name (A–Z), youngest age, or oldest age.
   - Grid and List card layouts.
-- **Interactive Monthly Calendar**: Browse months, see avatar indicators on birthday dates, click any day to inspect celebrations, and add new entries pre-filled for that day.
+- **Interactive Monthly Calendar**: Browse months, filter by relationship group, see avatar indicators on birthday dates, click any day to inspect celebrations, manage gifts, download `.ics` reminders, and add new entries pre-filled for that day.
 - **Birthday Greeting Generator**: Generate customizable wishes in four tones (**Warm**, **Playful**, **Classic**, **Short**) and copy them to the clipboard in one click (`GreetingModal.js`).
 - **Profile Photo Options**: Upload a local image (up to 2 MB, stored as a data URL), paste an external `http://`/`https://` URL, or generate a random SVG avatar using the public DiceBear v9 API—with automatic fallback to a local SVG avatar (`DEFAULT_AVATAR`) if an image fails to load.
-- **Dual Theme & Preferences**: Toggle Light mode (`#FFF9F3` cream canvas) and Dark mode (`#130E21` midnight canvas), customize profile display name/label, toggle confetti, and set default layout/greeting tone.
-- **JSON Backup & Undo Toasts**: Export the entire collection to a timestamped `.json` file, restore from previously exported JSON files with schema validation, and undo individual deletions or Clear All actions from toast notifications.
+- **Dual Theme & Preferences**: Toggle Light mode (`#FFF9F3` cream canvas) and Dark mode (`#130E21` midnight canvas), customize profile display name/label, toggle confetti, and set default layout, greeting tone, reminder lead time, and gift currency (`USD`, `EUR`, `GBP`, `JPY`).
+- **JSON Backup & Undo Toasts**: Export the entire collection to a timestamped `.json` file, restore from previously exported JSON files with schema validation and automatic migration of legacy records, and undo individual deletions or Clear All actions from toast notifications.
 
 ---
 
@@ -155,7 +158,8 @@ Verified directly against `package.json` and the `src/` directory:
 flowchart TD
   IndexJS["src/index.js"] --> AppJS["src/App.js (State, Persistence & Shortcuts)"]
   DataJS["src/data.js (Starter Dataset)"] --> AppJS
-  UtilsJS["src/utils/birthday.js (Dates, Age, Import, Greetings)"] --> AppJS
+  UtilsJS["src/utils/birthday.js (Dates, Groups, Gifts, Import)"] --> AppJS
+  IcsJS["src/utils/ics.js (RFC 5545 .ics Exporter)"] --> AppJS
 
   AppJS --> Sidebar["Sidebar.js"]
   AppJS --> TopBar["TopBar.js"]
@@ -165,9 +169,11 @@ flowchart TD
   Views -->|"all / favorites"| BirthdayCollection["BirthdayCollection.js -> BirthdayCard.js"]
   Views -->|"upcoming"| UpcomingTimeline["UpcomingTimeline.js"]
   Views -->|"calendar"| CalendarView["CalendarView.js"]
+  Views -->|"gifts"| GiftPlanner["GiftPlannerView.js"]
   Views -->|"settings"| SettingsView["SettingsView.js"]
 
   AppJS --> AddModal["AddBirthdayModal.js"]
+  AppJS --> GiftModal["GiftModal.js"]
   AppJS --> GreetModal["GreetingModal.js"]
   AppJS --> Confetti["ConfettiBurst.js (Canvas)"]
   AppJS --> Toasts["ToastContainer.js"]
@@ -197,28 +203,35 @@ flowchart TD
 │   └── robots.txt
 ├── src/
 │   ├── components/
-│   │   ├── AddBirthdayModal.js    # Add/Edit dialog with date modes, upload & random avatar
-│   │   ├── BirthdayCard.js        # Grid/list card with 4 status states & quick actions
-│   │   ├── BirthdayCollection.js  # Search, filter tabs, sort dropdown, view toggle, JSON I/O
-│   │   ├── CalendarView.js        # Monthly grid, avatar indicators, day detail inspector
+│   │   ├── AddBirthdayModal.js    # Add/Edit dialog with date modes, group, reminder lead, upload & avatar
+│   │   ├── BirthdayCard.js        # Grid/list card with group, gift readiness, reminder & quick actions
+│   │   ├── BirthdayCard.test.js   # Unit tests for BirthdayCard
+│   │   ├── BirthdayCollection.js  # Search, group/status filters, sort dropdown, view toggle, JSON/.ics I/O
+│   │   ├── CalendarView.js        # Monthly grid, group filter, avatar indicators, day detail inspector
 │   │   ├── ConfettiBurst.js       # Canvas particle burst respecting reduced motion
+│   │   ├── GiftModal.js           # Per-person gift checklist modal with live budget & status tracking
+│   │   ├── GiftModal.test.js      # Unit tests for GiftModal
+│   │   ├── GiftPlannerView.js     # Dedicated Gift Planner dashboard with budget KPIs & inline controls
 │   │   ├── GreetingModal.js       # Tone-based wish generator & clipboard copy
 │   │   ├── HeroSection.js         # Personalized hero banner & inline SVG cake artwork
 │   │   ├── Icons.js               # Reusable inline SVG icon set
-│   │   ├── SettingsView.js        # Theme, profile, preferences, and backup management
+│   │   ├── SettingsView.js        # Theme, profile, reminder lead, currency & backup management
 │   │   ├── Sidebar.js             # Navigation rail & responsive mobile drawer
 │   │   ├── StatsGrid.js           # 4 animated KPI counter cards
 │   │   ├── ToastContainer.js      # Toast notifications with Undo support
 │   │   ├── TodaySpotlight.js      # Prominent cards for today's birthdays
 │   │   ├── TopBar.js              # Breadcrumb bar, theme switcher, primary CTA
-│   │   └── UpcomingTimeline.js    # Chronological upcoming birthdays list
+│   │   └── UpcomingTimeline.js    # Chronological upcoming birthdays list with reminder indicators
 │   ├── styles/
 │   │   ├── global.css             # Component styles, layouts, animations, breakpoints
 │   │   └── tokens.css             # CSS custom properties for Light & Dark themes
 │   ├── utils/
-│   │   └── birthday.js            # Date parsing, countdowns, age, JSON import, greetings
+│   │   ├── birthday.js            # Date parsing, countdowns, groups, gifts, migration, greetings
+│   │   ├── birthday.test.js       # Unit tests for birthday utilities
+│   │   ├── ics.js                 # RFC 5545 recurring .ics generator with VALARM triggers
+│   │   └── ics.test.js            # Unit tests for .ics export utilities
 │   ├── App.js                     # Application shell, state, keyboard shortcuts, localStorage
-│   ├── data.js                    # Default starter entries (5 sample contacts)
+│   ├── data.js                    # Default starter entries (5 sample contacts with groups & gifts)
 │   ├── index.css                  # CSS entrypoint importing tokens.css and global.css
 │   └── index.js                   # ReactDOM root render
 ├── package.json                   # Dependencies and npm scripts
@@ -326,11 +339,11 @@ All application state is stored locally under these keys in `src/App.js`:
 | `keepsake_birthdays_v1` | Array of birthday entry objects |
 | `keepsake_theme_v1` | Active theme (`"light"` or `"dark"`) |
 | `keepsake_profile_v1` | User display name and workspace label |
-| `keepsake_prefs_v1` | Confetti toggle, default view (`"grid"` / `"list"`), default greeting tone |
+| `keepsake_prefs_v1` | Confetti toggle, default view (`"grid"` / `"list"`), default greeting tone, reminder lead days, gift currency |
 
 ### JSON Export & Import Schema
 
-Clicking **Export JSON** downloads a file named `keepsake-birthdays-YYYY-MM-DD.json`. Clicking **Import JSON** accepts either a top-level array or an object with a `people` or `birthdays` array:
+Clicking **Export JSON** downloads a file named `keepsake-birthdays-YYYY-MM-DD.json`. Clicking **Import JSON** accepts either a top-level array or an object with a `people` or `birthdays` array (legacy entries missing `group`, `gifts`, or `reminderDays` are automatically migrated):
 
 ```json
 [
@@ -341,7 +354,18 @@ Clicking **Export JSON** downloads a file named `keepsake-birthdays-YYYY-MM-DD.j
     "birthday": "1997-12-12",
     "image": "https://example.com/photo.jpg",
     "notes": "Loves single-origin espresso and vintage film photography.",
-    "favorite": true
+    "favorite": true,
+    "group": "Friends",
+    "reminderDays": 7,
+    "gifts": [
+      {
+        "id": "gift-1",
+        "title": "Single-origin espresso beans",
+        "price": 24,
+        "status": "bought",
+        "url": "https://example.com/espresso"
+      }
+    ]
   }
 ]
 ```
@@ -403,9 +427,8 @@ Layout breakpoints implemented in `src/styles/global.css`:
 ## Known Limitations
 
 - **Client-Side Only Persistence**: Data lives in the browser's `localStorage`; clearing browser site data removes saved entries unless exported to JSON first.
-- **No Automated Test Suite Yet**: Testing dependencies (`@testing-library/react`, `@testing-library/jest-dom`) are installed in `package.json`, but no `.test.js` unit or integration test files have been written yet.
 - **Image Upload Size Cap**: Uploaded photos are converted to base64 data URLs and capped at `2 MB` per image to avoid `localStorage` quota exhaustion.
-- **No Push or Email Reminders**: Notifications occur in-app when the page is open.
+- **No Push or Email Reminders**: In-app reminder highlights occur while open; export `.ics` files to receive native OS/calendar push alerts.
 
 ---
 
@@ -415,18 +438,17 @@ Layout breakpoints implemented in `src/styles/global.css`:
 
 - [x] Redesigned multi-view dashboard with Light & Dark themes
 - [x] Add/Edit birthday modal with full date picker, month-and-day-only mode, photo upload, and DiceBear avatar generator
+- [x] Relationship groups (`Family`, `Friends`, `Work`, `Other`) with filtering across Collection, Calendar, and Gift Planner
+- [x] Gift Planner view & per-person gift checklists with budget, links, and status tracking
+- [x] Recurring RFC 5545 `.ics` calendar export with configurable reminder lead times
 - [x] Interactive monthly calendar with day-level birthday inspector
 - [x] Search, segmented filters, sorting, and Grid/List layout toggle
 - [x] Tone-based birthday greeting generator with clipboard copy
-- [x] JSON export/import backup & restore with undo toasts
-
-### In Progress
-
-- [ ] Unit and integration tests using React Testing Library and Jest
+- [x] JSON export/import backup & restore with legacy migration and undo toasts
+- [x] Automated unit and component tests (Jest + React Testing Library)
 
 ### Planned
 
-- [ ] `.ics` calendar export for Apple Calendar and Google Calendar
 - [ ] Offline service worker caching for full PWA installability
 - [ ] Optional cloud database sync & user accounts
 - [ ] Scheduled email or Telegram birthday reminder notifications

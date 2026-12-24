@@ -2,8 +2,15 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import initialData from './data';
 import {
   getBirthdayInfo,
+  normalizePerson,
   parseImportedBirthdays,
 } from './utils/birthday';
+import {
+  generateCalendarIcs,
+  generatePersonIcs,
+  downloadIcsFile,
+  slugifyFilename,
+} from './utils/ics';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import HeroSection from './components/HeroSection';
@@ -12,8 +19,10 @@ import TodaySpotlight from './components/TodaySpotlight';
 import UpcomingTimeline from './components/UpcomingTimeline';
 import BirthdayCollection from './components/BirthdayCollection';
 import CalendarView from './components/CalendarView';
+import GiftPlannerView from './components/GiftPlannerView';
 import SettingsView from './components/SettingsView';
 import AddBirthdayModal from './components/AddBirthdayModal';
+import GiftModal from './components/GiftModal';
 import GreetingModal from './components/GreetingModal';
 import ConfettiBurst from './components/ConfettiBurst';
 import ToastContainer from './components/ToastContainer';
@@ -23,6 +32,14 @@ const STORAGE_KEYS = {
   THEME: 'keepsake_theme_v1',
   PROFILE: 'keepsake_profile_v1',
   PREFS: 'keepsake_prefs_v1',
+};
+
+const DEFAULT_PREFERENCES = {
+  confettiEnabled: true,
+  defaultView: 'grid',
+  greetingTone: 'warm',
+  defaultReminderDays: 7,
+  currency: '$',
 };
 
 const readStorage = (key, fallback) => {
@@ -42,26 +59,30 @@ const writeStorage = (key, value) => {
   }
 };
 
+const hydratePeople = () => {
+  const stored = readStorage(STORAGE_KEYS.PEOPLE, null);
+  if (!Array.isArray(stored)) {
+    return initialData.map((item, idx) => normalizePerson(item, idx + 1)).filter(Boolean);
+  }
+  return stored
+    .map((item, idx) => normalizePerson(item, Date.now() + idx))
+    .filter(Boolean);
+};
+
 function App() {
-  const [people, setPeople] = useState(() =>
-    readStorage(STORAGE_KEYS.PEOPLE, initialData)
-  );
+  const [people, setPeople] = useState(hydratePeople);
   const [theme, setTheme] = useState(() =>
     readStorage(STORAGE_KEYS.THEME, 'light')
   );
-  const [userProfile, setUserProfile] = useState(() =>
-    readStorage(STORAGE_KEYS.PROFILE, {
-      name: 'Alex Morgan',
-      role: 'Personal Circle',
-    })
-  );
-  const [preferences, setPreferences] = useState(() =>
-    readStorage(STORAGE_KEYS.PREFS, {
-      confettiEnabled: true,
-      defaultView: 'grid',
-      greetingTone: 'warm',
-    })
-  );
+  const [userProfile, setUserProfile] = useState(() => ({
+    name: 'Alex Morgan',
+    role: 'Personal Circle',
+    ...readStorage(STORAGE_KEYS.PROFILE, {}),
+  }));
+  const [preferences, setPreferences] = useState(() => ({
+    ...DEFAULT_PREFERENCES,
+    ...readStorage(STORAGE_KEYS.PREFS, {}),
+  }));
 
   const [activeView, setActiveView] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -69,12 +90,14 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('upcoming');
   const [filterBy, setFilterBy] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('all');
   const [viewMode, setViewMode] = useState(() => preferences.defaultView || 'grid');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
   const [prefillMonthDay, setPrefillMonthDay] = useState(null);
   const [greetingPerson, setGreetingPerson] = useState(null);
+  const [giftModalPerson, setGiftModalPerson] = useState(null);
 
   const [confettiBurstKey, setConfettiBurstKey] = useState(1);
   const [toasts, setToasts] = useState([]);
@@ -124,7 +147,7 @@ function App() {
         tag === 'select' ||
         e.target?.isContentEditable;
 
-      if (isTyping || modalOpen || greetingPerson) return;
+      if (isTyping || modalOpen || greetingPerson || giftModalPerson) return;
 
       if (e.key === '/') {
         e.preventDefault();
@@ -146,7 +169,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeView, modalOpen, greetingPerson]);
+  }, [activeView, modalOpen, greetingPerson, giftModalPerson]);
 
   // Derived metrics & groups
   const enriched = useMemo(() => {
@@ -168,9 +191,13 @@ function App() {
     let thisMonth = 0;
     let upcoming30 = 0;
     let favorites = 0;
+    let giftsPending = 0;
 
     enriched.forEach(({ person, info }) => {
       if (person.favorite) favorites += 1;
+      if (Array.isArray(person.gifts)) {
+        giftsPending += person.gifts.filter((g) => g.status === 'idea').length;
+      }
       if (info) {
         if (info.isCurrentMonth) thisMonth += 1;
         if (info.daysLeft <= 30) upcoming30 += 1;
@@ -183,6 +210,7 @@ function App() {
       upcoming30,
       today: todayPeople.length,
       favorites,
+      giftsPending,
     };
   }, [enriched, people.length, todayPeople.length]);
 
@@ -238,10 +266,56 @@ function App() {
     );
   };
 
+  const handleSaveGifts = (personId, nextGifts) => {
+    const target = people.find((p) => p.id === personId);
+    setPeople((prev) =>
+      prev.map((p) => (p.id === personId ? { ...p, gifts: nextGifts } : p))
+    );
+    if (target) {
+      addToast(
+        `Saved ${nextGifts.length} ${
+          nextGifts.length === 1 ? 'gift idea' : 'gift ideas'
+        } for ${target.name}`
+      );
+    }
+  };
+
+  const handleExportCalendarIcs = () => {
+    const icsContent = generateCalendarIcs(
+      people,
+      preferences.defaultReminderDays
+    );
+    if (!icsContent) {
+      addToast('No birthdays with valid dates to export', { type: 'error' });
+      return;
+    }
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+    downloadIcsFile(icsContent, `keepsake-birthdays-${stamp}.ics`);
+    addToast('Downloaded recurring .ics calendar file');
+  };
+
+  const handleExportPersonIcs = (person) => {
+    const icsContent = generatePersonIcs(
+      person,
+      preferences.defaultReminderDays
+    );
+    if (!icsContent) {
+      addToast(`No valid birthday date for ${person.name}`, { type: 'error' });
+      return;
+    }
+    downloadIcsFile(icsContent, `${slugifyFilename(person.name)}-birthday.ics`);
+    addToast(`Downloaded .ics reminder for ${person.name}`);
+  };
+
   const handleClearAll = () => {
     const snapshot = [...people];
     setPeople([]);
     setSearchQuery('');
+    setGroupFilter('all');
     addToast('Cleared all birthday reminders', {
       actionLabel: 'Undo',
       onAction: () => setPeople(snapshot),
@@ -249,9 +323,14 @@ function App() {
   };
 
   const handleResetSampleData = () => {
-    setPeople(initialData);
+    setPeople(
+      initialData
+        .map((item, idx) => normalizePerson(item, idx + 1))
+        .filter(Boolean)
+    );
     setSearchQuery('');
     setFilterBy('all');
+    setGroupFilter('all');
     addToast('Restored starter birthday list');
   };
 
@@ -282,6 +361,7 @@ function App() {
       setPeople(restored);
       setSearchQuery('');
       setFilterBy('all');
+      setGroupFilter('all');
       addToast(
         `Restored ${restored.length} ${
           restored.length === 1 ? 'birthday' : 'birthdays'
@@ -305,12 +385,26 @@ function App() {
     const normalizedQuery = searchQuery.trim().toLowerCase();
 
     const filtered = sourcePeople.filter((person) => {
+      if (groupFilter !== 'all' && (person.group || 'Friends') !== groupFilter) {
+        return false;
+      }
+
       if (normalizedQuery) {
         const nameMatch = person.name.toLowerCase().includes(normalizedQuery);
         const notesMatch = (person.notes || '')
           .toLowerCase()
           .includes(normalizedQuery);
-        if (!nameMatch && !notesMatch) return false;
+        const groupMatch = (person.group || '')
+          .toLowerCase()
+          .includes(normalizedQuery);
+        const giftsMatch =
+          Array.isArray(person.gifts) &&
+          person.gifts.some((gift) =>
+            (gift.title || '').toLowerCase().includes(normalizedQuery)
+          );
+        if (!nameMatch && !notesMatch && !groupMatch && !giftsMatch) {
+          return false;
+        }
       }
 
       const info = getBirthdayInfo(person.birthday, person.age);
@@ -358,6 +452,10 @@ function App() {
     setConfettiBurstKey((prev) => prev + 1);
   };
 
+  const activeGiftPerson = giftModalPerson
+    ? people.find((p) => p.id === giftModalPerson.id) || giftModalPerson
+    : null;
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -396,6 +494,7 @@ function App() {
                 <TodaySpotlight
                   todayPeople={todayPeople}
                   onOpenGreeting={(person) => setGreetingPerson(person)}
+                  onOpenGifts={(person) => setGiftModalPerson(person)}
                   onEditPerson={handleOpenEditModal}
                   onOpenAddModal={() => handleOpenAddModal()}
                 />
@@ -403,6 +502,7 @@ function App() {
                 <UpcomingTimeline
                   people={people}
                   limit={5}
+                  defaultReminderDays={preferences.defaultReminderDays}
                   onViewAll={() => setActiveView('upcoming')}
                   onSelectPerson={handleOpenEditModal}
                 />
@@ -417,12 +517,19 @@ function App() {
                 onSortChange={setSortBy}
                 filterBy={filterBy}
                 onFilterChange={setFilterBy}
+                groupFilter={groupFilter}
+                onGroupFilterChange={setGroupFilter}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
+                currency={preferences.currency}
+                defaultReminderDays={preferences.defaultReminderDays}
                 onToggleFavorite={handleToggleFavorite}
                 onEdit={handleOpenEditModal}
                 onDelete={handleDeletePerson}
                 onOpenGreeting={(person) => setGreetingPerson(person)}
+                onOpenGifts={(person) => setGiftModalPerson(person)}
+                onExportPersonIcs={handleExportPersonIcs}
+                onExportCalendarIcs={handleExportCalendarIcs}
                 onOpenAddModal={() => handleOpenAddModal()}
                 onImportFile={handleImportFile}
                 onExportJson={handleExportJson}
@@ -444,12 +551,19 @@ function App() {
               onSortChange={setSortBy}
               filterBy={filterBy}
               onFilterChange={setFilterBy}
+              groupFilter={groupFilter}
+              onGroupFilterChange={setGroupFilter}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
+              currency={preferences.currency}
+              defaultReminderDays={preferences.defaultReminderDays}
               onToggleFavorite={handleToggleFavorite}
               onEdit={handleOpenEditModal}
               onDelete={handleDeletePerson}
               onOpenGreeting={(person) => setGreetingPerson(person)}
+              onOpenGifts={(person) => setGiftModalPerson(person)}
+              onExportPersonIcs={handleExportPersonIcs}
+              onExportCalendarIcs={handleExportCalendarIcs}
               onOpenAddModal={() => handleOpenAddModal()}
               onImportFile={handleImportFile}
               onExportJson={handleExportJson}
@@ -464,6 +578,7 @@ function App() {
               limit={people.length || 10}
               title="Upcoming Celebrations"
               subtitle="Full chronological timeline sorted by days remaining."
+              defaultReminderDays={preferences.defaultReminderDays}
               onSelectPerson={handleOpenEditModal}
             />
           )}
@@ -474,6 +589,19 @@ function App() {
               onAddForDate={(monthDay) => handleOpenAddModal(monthDay)}
               onEditPerson={handleOpenEditModal}
               onOpenGreeting={(person) => setGreetingPerson(person)}
+              onOpenGifts={(person) => setGiftModalPerson(person)}
+              onExportCalendarIcs={handleExportCalendarIcs}
+              onExportPersonIcs={handleExportPersonIcs}
+            />
+          )}
+
+          {activeView === 'gifts' && (
+            <GiftPlannerView
+              people={people}
+              currency={preferences.currency}
+              onOpenGiftModal={(person) => setGiftModalPerson(person)}
+              onSaveGifts={handleSaveGifts}
+              onOpenAddModal={() => handleOpenAddModal()}
             />
           )}
 
@@ -489,12 +617,19 @@ function App() {
               onSortChange={setSortBy}
               filterBy="favorites"
               onFilterChange={setFilterBy}
+              groupFilter={groupFilter}
+              onGroupFilterChange={setGroupFilter}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
+              currency={preferences.currency}
+              defaultReminderDays={preferences.defaultReminderDays}
               onToggleFavorite={handleToggleFavorite}
               onEdit={handleOpenEditModal}
               onDelete={handleDeletePerson}
               onOpenGreeting={(person) => setGreetingPerson(person)}
+              onOpenGifts={(person) => setGiftModalPerson(person)}
+              onExportPersonIcs={handleExportPersonIcs}
+              onExportCalendarIcs={handleExportCalendarIcs}
               onOpenAddModal={() => handleOpenAddModal()}
               onImportFile={handleImportFile}
               onExportJson={handleExportJson}
@@ -524,6 +659,7 @@ function App() {
               totalCount={people.length}
               onImportFile={handleImportFile}
               onExportJson={handleExportJson}
+              onExportCalendarIcs={handleExportCalendarIcs}
               onResetSampleData={handleResetSampleData}
               onClearAll={handleClearAll}
             />
@@ -541,6 +677,14 @@ function App() {
         onSave={handleSavePerson}
         editingPerson={editingPerson}
         prefillMonthDay={prefillMonthDay}
+        defaultReminderDays={preferences.defaultReminderDays}
+      />
+
+      <GiftModal
+        person={activeGiftPerson}
+        currency={preferences.currency}
+        onClose={() => setGiftModalPerson(null)}
+        onSaveGifts={handleSaveGifts}
       />
 
       <GreetingModal

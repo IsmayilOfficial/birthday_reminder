@@ -5,6 +5,7 @@ import {
   UsersIcon,
   ClockIcon,
   CalendarIcon,
+  ShoppingBagIcon,
   StarIcon,
   SettingsIcon,
 } from './Icons';
@@ -32,6 +33,12 @@ const Sidebar = ({
       count: counts.upcoming30,
     },
     { id: 'calendar', label: 'Calendar', icon: <CalendarIcon /> },
+    {
+      id: 'gifts',
+      label: 'Gift Planner',
+      icon: <ShoppingBagIcon />,
+      count: counts.giftsPending,
+    },
     {
       id: 'favorites',
       label: 'Favorites',

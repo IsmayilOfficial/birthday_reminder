@@ -1,10 +1,15 @@
 import React from 'react';
-import { DEFAULT_AVATAR, getBirthdayInfo } from '../utils/birthday';
-import { GiftIcon, EditIcon, PlusIcon } from './Icons';
+import {
+  DEFAULT_AVATAR,
+  getBirthdayInfo,
+  getGiftSummary,
+} from '../utils/birthday';
+import { GiftIcon, ShoppingBagIcon, EditIcon, PlusIcon } from './Icons';
 
 const TodaySpotlight = ({
   todayPeople,
   onOpenGreeting,
+  onOpenGifts,
   onEditPerson,
   onOpenAddModal,
 }) => {
@@ -44,8 +49,9 @@ const TodaySpotlight = ({
         <div className="spotlight-grid">
           {todayPeople.map((person) => {
             const info = getBirthdayInfo(person.birthday, person.age);
+            const giftSummary = getGiftSummary(person.gifts);
             const ageText =
-              info?.resolvedAge !== null && info?.resolvedAge !== undefined
+              info && info.resolvedAge !== null && info.resolvedAge !== undefined
                 ? `Turning ${info.resolvedAge}`
                 : 'Celebrating today';
 
@@ -65,10 +71,15 @@ const TodaySpotlight = ({
                   />
                   <div className="spotlight-meta">
                     <div className="spotlight-kicker">
-                      Birthday today · {info?.fullDateLabel || 'Today'}
+                      Birthday today · {info ? info.fullDateLabel : 'Today'}
                     </div>
                     <h3 className="spotlight-name">{person.name}</h3>
-                    <div className="spotlight-sub">{ageText}</div>
+                    <div className="spotlight-sub">
+                      {person.group || 'Friends'} · {ageText}
+                      {giftSummary.totalItems > 0
+                        ? ` · ${giftSummary.acquiredCount}/${giftSummary.totalItems} gifts ready`
+                        : ''}
+                    </div>
                   </div>
                 </div>
 
@@ -85,6 +96,17 @@ const TodaySpotlight = ({
                     <GiftIcon />
                     <span>Write Birthday Wish</span>
                   </button>
+                  {onOpenGifts && (
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => onOpenGifts(person)}
+                      aria-label={`Gifts for ${person.name}`}
+                      title="Gift checklist"
+                    >
+                      <ShoppingBagIcon />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="secondary-btn"

@@ -2,10 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   DEFAULT_AVATAR,
   FULL_MONTH_NAMES,
+  RELATIONSHIP_GROUPS,
+  REMINDER_LEAD_OPTIONS,
   getDaysInMonth,
   getTodayDateString,
   calculateAge,
   getBirthdayInfo,
+  getReminderLeadLabel,
   isSafeImageUrl,
   parseBirthdayParts,
 } from '../utils/birthday';
@@ -17,9 +20,12 @@ const AddBirthdayModal = ({
   onSave,
   editingPerson = null,
   prefillMonthDay = null,
+  defaultReminderDays = 7,
 }) => {
   const now = new Date();
   const [name, setName] = useState('');
+  const [group, setGroup] = useState('Friends');
+  const [reminderDays, setReminderDays] = useState('');
   const [monthDayOnly, setMonthDayOnly] = useState(false);
   const [birthDate, setBirthDate] = useState('');
   const [month, setMonth] = useState(String(now.getMonth() + 1));
@@ -41,6 +47,17 @@ const AddBirthdayModal = ({
 
     if (editingPerson) {
       setName(editingPerson.name || '');
+      setGroup(
+        RELATIONSHIP_GROUPS.includes(editingPerson.group)
+          ? editingPerson.group
+          : 'Friends'
+      );
+      setReminderDays(
+        editingPerson.reminderDays !== null &&
+          editingPerson.reminderDays !== undefined
+          ? String(editingPerson.reminderDays)
+          : ''
+      );
       setImage(
         editingPerson.image && editingPerson.image !== DEFAULT_AVATAR
           ? editingPerson.image
@@ -67,6 +84,8 @@ const AddBirthdayModal = ({
     } else if (prefillMonthDay) {
       const parts = prefillMonthDay.split('-').map(Number);
       setName('');
+      setGroup('Friends');
+      setReminderDays('');
       setImage('');
       setNotes('');
       setFavorite(false);
@@ -77,6 +96,8 @@ const AddBirthdayModal = ({
     } else {
       const current = new Date();
       setName('');
+      setGroup('Friends');
+      setReminderDays('');
       setImage('');
       setNotes('');
       setFavorite(false);
@@ -211,7 +232,9 @@ const AddBirthdayModal = ({
     }
 
     if (trimmedImage && !isSafeImageUrl(trimmedImage)) {
-      setError('Photo URL must start with http://, https://, or be an uploaded image.');
+      setError(
+        'Photo URL must start with http://, https://, or be an uploaded image.'
+      );
       return;
     }
 
@@ -223,6 +246,11 @@ const AddBirthdayModal = ({
       image: trimmedImage || DEFAULT_AVATAR,
       notes: notes.trim(),
       favorite,
+      group,
+      reminderDays: reminderDays === '' ? null : Number(reminderDays),
+      gifts: editingPerson && Array.isArray(editingPerson.gifts)
+        ? editingPerson.gifts
+        : [],
     });
 
     onClose();
@@ -328,6 +356,47 @@ const AddBirthdayModal = ({
             />
           </div>
 
+          <div className="form-row-2">
+            <div className="form-field">
+              <label htmlFor="birthday-group" className="field-label">
+                Relationship Group
+              </label>
+              <select
+                id="birthday-group"
+                className="form-control"
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+              >
+                {RELATIONSHIP_GROUPS.map((groupName) => (
+                  <option key={groupName} value={groupName}>
+                    {groupName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="birthday-reminder" className="field-label">
+                Reminder Lead Time
+              </label>
+              <select
+                id="birthday-reminder"
+                className="form-control"
+                value={reminderDays}
+                onChange={(e) => setReminderDays(e.target.value)}
+              >
+                <option value="">
+                  Default ({getReminderLeadLabel(defaultReminderDays)})
+                </option>
+                {REMINDER_LEAD_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={String(opt.value)}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="form-field">
             <div className="field-label-row">
               <label
@@ -405,12 +474,12 @@ const AddBirthdayModal = ({
 
           <div className="form-field">
             <label htmlFor="birthday-notes" className="field-label">
-              Notes &amp; Gift Ideas (optional)
+              Notes &amp; Preferences (optional)
             </label>
             <textarea
               id="birthday-notes"
               className="form-control"
-              placeholder="Favorite flowers, coffee order, gift ideas..."
+              placeholder="Favorite flowers, coffee order, sizes, allergies..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
             />
@@ -442,11 +511,7 @@ const AddBirthdayModal = ({
           )}
 
           <div className="modal-footer">
-            <button
-              type="button"
-              className="secondary-btn"
-              onClick={onClose}
-            >
+            <button type="button" className="secondary-btn" onClick={onClose}>
               Cancel
             </button>
             <button type="submit" className="primary-cta-btn">

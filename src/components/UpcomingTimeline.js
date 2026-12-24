@@ -1,5 +1,10 @@
 import React from 'react';
-import { DEFAULT_AVATAR, getBirthdayInfo } from '../utils/birthday';
+import {
+  DEFAULT_AVATAR,
+  getBirthdayInfo,
+  getGiftSummary,
+  isWithinReminderWindow,
+} from '../utils/birthday';
 import { ClockIcon } from './Icons';
 
 const UpcomingTimeline = ({
@@ -7,6 +12,7 @@ const UpcomingTimeline = ({
   limit = 5,
   title = 'Upcoming Birthdays',
   subtitle = 'Next celebrations in chronological order',
+  defaultReminderDays = 7,
   onViewAll,
   onSelectPerson,
 }) => {
@@ -14,6 +20,8 @@ const UpcomingTimeline = ({
     .map((person) => ({
       person,
       info: getBirthdayInfo(person.birthday, person.age),
+      giftSummary: getGiftSummary(person.gifts),
+      reminderActive: isWithinReminderWindow(person, defaultReminderDays),
     }))
     .filter((item) => item.info !== null)
     .sort((a, b) => a.info.daysLeft - b.info.daysLeft)
@@ -46,7 +54,7 @@ const UpcomingTimeline = ({
           </div>
         ) : (
           <div className="timeline-list">
-            {upcoming.map(({ person, info }) => {
+            {upcoming.map(({ person, info, giftSummary, reminderActive }) => {
               const statusClass =
                 info.status === 'today'
                   ? 'is-today'
@@ -84,10 +92,14 @@ const UpcomingTimeline = ({
                   <div className="timeline-info">
                     <div className="timeline-name">{person.name}</div>
                     <div className="timeline-detail">
-                      {info.fullDateLabel}
+                      {person.group || 'Friends'} · {info.fullDateLabel}
                       {info.turningAge !== null && info.turningAge !== undefined
                         ? ` · Turning ${info.turningAge}`
                         : ''}
+                      {giftSummary.totalItems > 0
+                        ? ` · ${giftSummary.acquiredCount}/${giftSummary.totalItems} gifts`
+                        : ''}
+                      {reminderActive ? ' · Reminder active' : ''}
                     </div>
                   </div>
                   <span className={`timeline-countdown ${statusClass}`}>

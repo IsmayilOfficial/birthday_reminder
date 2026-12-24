@@ -1,5 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { UploadIcon, DownloadIcon } from './Icons';
+import {
+  CURRENCY_OPTIONS,
+  REMINDER_LEAD_OPTIONS,
+} from '../utils/birthday';
+import { UploadIcon, DownloadIcon, CalendarExportIcon } from './Icons';
 
 const SettingsView = ({
   theme,
@@ -11,6 +15,7 @@ const SettingsView = ({
   totalCount,
   onImportFile,
   onExportJson,
+  onExportCalendarIcs,
   onResetSampleData,
   onClearAll,
 }) => {
@@ -31,7 +36,7 @@ const SettingsView = ({
         <div>
           <h2 className="section-title">Settings</h2>
           <p className="section-subtitle">
-            Customize appearance, personal profile, celebration effects, and backups.
+            Customize appearance, reminder lead times, gift currency, profile, and backups.
           </p>
         </div>
       </div>
@@ -85,20 +90,71 @@ const SettingsView = ({
           </div>
 
           <div className="form-field">
-            <label htmlFor="pref-default-view" className="field-label">
-              Default Collection Layout
+            <label htmlFor="pref-reminder-lead" className="field-label">
+              Default Reminder Lead Time
             </label>
             <select
-              id="pref-default-view"
+              id="pref-reminder-lead"
               className="form-control"
-              value={preferences.defaultView}
+              value={String(
+                preferences.defaultReminderDays !== undefined
+                  ? preferences.defaultReminderDays
+                  : 7
+              )}
               onChange={(e) =>
-                onUpdatePreferences({ defaultView: e.target.value })
+                onUpdatePreferences({
+                  defaultReminderDays: Number(e.target.value),
+                })
               }
             >
-              <option value="grid">Grid cards</option>
-              <option value="list">Compact list</option>
+              {REMINDER_LEAD_OPTIONS.map((opt) => (
+                <option key={opt.value} value={String(opt.value)}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
+            <span className="form-hint">
+              Used for active reminder highlights and exported .ics calendar alarms.
+            </span>
+          </div>
+
+          <div className="form-row-2">
+            <div className="form-field">
+              <label htmlFor="pref-default-view" className="field-label">
+                Default Layout
+              </label>
+              <select
+                id="pref-default-view"
+                className="form-control"
+                value={preferences.defaultView}
+                onChange={(e) =>
+                  onUpdatePreferences({ defaultView: e.target.value })
+                }
+              >
+                <option value="grid">Grid cards</option>
+                <option value="list">Compact list</option>
+              </select>
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="pref-currency" className="field-label">
+                Gift Currency
+              </label>
+              <select
+                id="pref-currency"
+                className="form-control"
+                value={preferences.currency || '$'}
+                onChange={(e) =>
+                  onUpdatePreferences({ currency: e.target.value })
+                }
+              >
+                {CURRENCY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="form-field">
@@ -157,8 +213,8 @@ const SettingsView = ({
           </div>
 
           <p className="form-hint">
-            All reminders, favorites, and preferences are saved automatically in
-            your browser.
+            All reminders, groups, gift checklists, favorites, and preferences
+            are saved automatically in your browser.
           </p>
         </article>
 
@@ -166,8 +222,8 @@ const SettingsView = ({
           <h3 className="settings-card-title">Data &amp; Backups</h3>
           <p className="setting-desc">
             Export your {totalCount}{' '}
-            {totalCount === 1 ? 'reminder' : 'reminders'} to JSON or restore from
-            a backup file.
+            {totalCount === 1 ? 'reminder' : 'reminders'} to JSON for backups or
+            as a recurring .ics calendar file for Apple/Google Calendar.
           </p>
 
           <div className="utility-btn-group">
@@ -197,6 +253,18 @@ const SettingsView = ({
               <DownloadIcon />
               <span>Export JSON</span>
             </button>
+
+            {onExportCalendarIcs && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={onExportCalendarIcs}
+                disabled={totalCount === 0}
+              >
+                <CalendarExportIcon />
+                <span>Export .ics</span>
+              </button>
+            )}
           </div>
 
           <div className="utility-btn-group">

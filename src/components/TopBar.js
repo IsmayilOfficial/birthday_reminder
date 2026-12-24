@@ -6,6 +6,7 @@ const VIEW_LABELS = {
   all: 'All Birthdays',
   upcoming: 'Upcoming',
   calendar: 'Calendar',
+  gifts: 'Gift Planner',
   favorites: 'Favorites',
   settings: 'Settings',
 };

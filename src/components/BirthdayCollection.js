@@ -1,18 +1,20 @@
 import React, { useState, useRef } from 'react';
 import BirthdayCard from './BirthdayCard';
+import { RELATIONSHIP_GROUPS } from '../utils/birthday';
 import {
   SearchIcon,
   GridIcon,
   ListIcon,
   UploadIcon,
   DownloadIcon,
+  CalendarExportIcon,
   PlusIcon,
   UsersIcon,
 } from './Icons';
 
 const BirthdayCollection = ({
   title = 'Birthday Collection',
-  subtitle = 'Search, filter, sort, and manage every reminder.',
+  subtitle = 'Search, filter by group or date, sort, and manage every reminder.',
   people,
   totalCount,
   searchQuery,
@@ -21,12 +23,19 @@ const BirthdayCollection = ({
   onSortChange,
   filterBy,
   onFilterChange,
+  groupFilter = 'all',
+  onGroupFilterChange,
   viewMode,
   onViewModeChange,
+  currency = '$',
+  defaultReminderDays = 7,
   onToggleFavorite,
   onEdit,
   onDelete,
   onOpenGreeting,
+  onOpenGifts,
+  onExportPersonIcs,
+  onExportCalendarIcs,
   onOpenAddModal,
   onImportFile,
   onExportJson,
@@ -64,10 +73,10 @@ const BirthdayCollection = ({
               ref={searchInputRef}
               type="text"
               className="search-box-input"
-              placeholder="Search name or notes... ( / )"
+              placeholder="Search name, notes, or gifts... ( / )"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              aria-label="Search birthdays by name or notes"
+              aria-label="Search birthdays by name, notes, or gifts"
             />
             {searchQuery && (
               <button
@@ -107,6 +116,22 @@ const BirthdayCollection = ({
         </div>
 
         <div className="toolbar-right">
+          {onGroupFilterChange && (
+            <select
+              className="toolbar-select"
+              value={groupFilter}
+              onChange={(e) => onGroupFilterChange(e.target.value)}
+              aria-label="Filter by group"
+            >
+              <option value="all">All groups</option>
+              {RELATIONSHIP_GROUPS.map((groupName) => (
+                <option key={groupName} value={groupName}>
+                  {groupName}
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
             className="toolbar-select"
             value={sortBy}
@@ -153,6 +178,18 @@ const BirthdayCollection = ({
         </span>
 
         <div className="utility-btn-group">
+          {onExportCalendarIcs && (
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={onExportCalendarIcs}
+              disabled={totalCount === 0}
+            >
+              <CalendarExportIcon />
+              <span>Export .ics</span>
+            </button>
+          )}
+
           <input
             ref={fileInputRef}
             type="file"
@@ -260,6 +297,9 @@ const BirthdayCollection = ({
             onClick={() => {
               onSearchChange('');
               onFilterChange('all');
+              if (onGroupFilterChange) {
+                onGroupFilterChange('all');
+              }
             }}
           >
             Reset Filters
@@ -272,10 +312,14 @@ const BirthdayCollection = ({
               key={person.id}
               person={person}
               viewMode={viewMode}
+              currency={currency}
+              defaultReminderDays={defaultReminderDays}
               onToggleFavorite={onToggleFavorite}
               onEdit={onEdit}
               onDelete={onDelete}
               onOpenGreeting={onOpenGreeting}
+              onOpenGifts={onOpenGifts}
+              onExportIcs={onExportPersonIcs}
             />
           ))}
         </div>

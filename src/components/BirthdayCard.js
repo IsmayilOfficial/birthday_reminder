@@ -1,17 +1,39 @@
 import React from 'react';
-import { DEFAULT_AVATAR, getBirthdayInfo } from '../utils/birthday';
-import { HeartIcon, GiftIcon, EditIcon, TrashIcon } from './Icons';
+import {
+  DEFAULT_AVATAR,
+  formatCurrency,
+  getBirthdayInfo,
+  getGiftSummary,
+  isWithinReminderWindow,
+  resolveEffectiveLeadDays,
+} from '../utils/birthday';
+import {
+  HeartIcon,
+  GiftIcon,
+  ShoppingBagIcon,
+  CalendarExportIcon,
+  EditIcon,
+  TrashIcon,
+} from './Icons';
 
 const BirthdayCard = ({
   person,
   viewMode = 'grid',
+  currency = '$',
+  defaultReminderDays = 7,
   onToggleFavorite,
   onEdit,
   onDelete,
   onOpenGreeting,
+  onOpenGifts,
+  onExportIcs,
 }) => {
   const info = getBirthdayInfo(person.birthday, person.age);
-  const status = info?.status || 'future';
+  const giftSummary = getGiftSummary(person.gifts);
+  const leadDays = resolveEffectiveLeadDays(person, defaultReminderDays);
+  const reminderActive = isWithinReminderWindow(person, defaultReminderDays);
+
+  const status = info ? info.status : 'future';
   const statusClass =
     status === 'today'
       ? 'status-today'
@@ -31,7 +53,7 @@ const BirthdayCard = ({
           : 'is-future';
 
   const ageLabel =
-    info?.resolvedAge !== null && info?.resolvedAge !== undefined
+    info && info.resolvedAge !== null && info.resolvedAge !== undefined
       ? info.daysLeft === 0
         ? `Age ${info.resolvedAge}`
         : `${info.resolvedAge} yrs · Turning ${info.turningAge}`
@@ -62,6 +84,8 @@ const BirthdayCard = ({
           </div>
 
           <div className="card-meta-line">
+            <span>{person.group || 'Friends'}</span>
+            <span aria-hidden="true">·</span>
             <span>{info ? info.dateLabel : 'Date not set'}</span>
             {ageLabel && (
               <>
@@ -71,9 +95,36 @@ const BirthdayCard = ({
             )}
           </div>
 
-          {person.notes && viewMode === 'grid' && (
+          {viewMode === 'grid' && person.notes && (
             <p className="card-notes">{person.notes}</p>
           )}
+
+          {viewMode === 'grid' &&
+            (giftSummary.totalItems > 0 || reminderActive) && (
+              <div className="card-sub-meta tabular-nums">
+                {giftSummary.totalItems > 0 && (
+                  <span>
+                    {giftSummary.acquiredCount}/{giftSummary.totalItems} gifts ready
+                    {giftSummary.plannedBudget > 0
+                      ? ` · ${formatCurrency(
+                          giftSummary.spentAmount,
+                          currency
+                        )} / ${formatCurrency(
+                          giftSummary.plannedBudget,
+                          currency
+                        )}`
+                      : ''}
+                  </span>
+                )}
+                {reminderActive && (
+                  <span className="reminder-note">
+                    {leadDays === 0
+                      ? 'Reminder: day of'
+                      : `Reminder: ${leadDays}d lead`}
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       </div>
 
@@ -97,6 +148,18 @@ const BirthdayCard = ({
             <HeartIcon filled={Boolean(person.favorite)} />
           </button>
 
+          {onOpenGifts && (
+            <button
+              type="button"
+              className="card-icon-btn"
+              onClick={() => onOpenGifts(person)}
+              aria-label={`Manage gift checklist for ${person.name}`}
+              title={`Gift checklist (${giftSummary.acquiredCount}/${giftSummary.totalItems})`}
+            >
+              <ShoppingBagIcon />
+            </button>
+          )}
+
           <button
             type="button"
             className="card-icon-btn"
@@ -106,6 +169,18 @@ const BirthdayCard = ({
           >
             <GiftIcon />
           </button>
+
+          {onExportIcs && person.birthday && (
+            <button
+              type="button"
+              className="card-icon-btn"
+              onClick={() => onExportIcs(person)}
+              aria-label={`Export calendar event for ${person.name}`}
+              title="Download .ics calendar reminder"
+            >
+              <CalendarExportIcon />
+            </button>
+          )}
 
           <button
             type="button"

@@ -33,7 +33,7 @@ const BirthdayCard = ({
   const groupName = person.group || 'Friends';
   const groupKey = getGroupKey(groupName);
   const info = getBirthdayInfo(person.birthday, person.age);
-  const giftSummary = getGiftSummary(person.gifts);
+  const giftSummary = getGiftSummary(person.gifts, person.giftBudget);
   const leadDays = resolveEffectiveLeadDays(person, defaultReminderDays);
   const reminderActive = isWithinReminderWindow(person, defaultReminderDays);
 
@@ -129,17 +129,22 @@ const BirthdayCard = ({
             (giftSummary.totalItems > 0 || reminderActive) && (
               <div className="card-sub-meta tabular-nums">
                 {giftSummary.totalItems > 0 && (
-                  <span>
+                  <span
+                    className={
+                      giftSummary.isOverBudget ? 'gift-over-text' : undefined
+                    }
+                  >
                     {giftSummary.acquiredCount}/{giftSummary.totalItems} gifts ready
-                    {giftSummary.plannedBudget > 0
+                    {giftSummary.budgetCap > 0 || giftSummary.plannedBudget > 0
                       ? ` · ${formatCurrency(
                           giftSummary.spentAmount,
                           currency
                         )} / ${formatCurrency(
-                          giftSummary.plannedBudget,
+                          giftSummary.budgetCap || giftSummary.plannedBudget,
                           currency
                         )}`
                       : ''}
+                    {giftSummary.isOverBudget ? ' · Over budget' : ''}
                   </span>
                 )}
                 {reminderActive && (

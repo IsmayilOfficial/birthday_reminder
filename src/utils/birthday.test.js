@@ -62,24 +62,42 @@ describe('birthday utilities', () => {
   });
 
   describe('getGiftSummary & formatCurrency', () => {
-    test('calculates planned budget, spent amount, remaining, and readiness', () => {
+    test('calculates planned budget, spent amount, remaining, and readiness for Idea/Purchased/Wrapped', () => {
       const summary = getGiftSummary([
         { id: '1', title: 'Book', price: 24.5, status: 'idea', url: '' },
-        { id: '2', title: 'Mug', price: 18, status: 'bought', url: '' },
+        { id: '2', title: 'Mug', price: 18, status: 'purchased', url: '' },
         { id: '3', title: 'Scarf', price: 42.5, status: 'wrapped', url: '' },
         { id: '4', title: 'Card', price: 5, status: 'given', url: '' },
       ]);
 
       expect(summary.totalItems).toBe(4);
       expect(summary.ideaCount).toBe(1);
-      expect(summary.boughtCount).toBe(1);
-      expect(summary.wrappedCount).toBe(1);
-      expect(summary.givenCount).toBe(1);
+      expect(summary.purchasedCount).toBe(1);
+      expect(summary.wrappedCount).toBe(2);
       expect(summary.acquiredCount).toBe(3);
       expect(summary.plannedBudget).toBe(90);
       expect(summary.spentAmount).toBe(65.5);
       expect(summary.remainingBudget).toBe(24.5);
+      expect(summary.isOverBudget).toBe(false);
       expect(summary.readinessPct).toBe(75);
+    });
+
+    test('detects over-budget state when target budget cap is exceeded', () => {
+      const summary = getGiftSummary(
+        [
+          { id: '1', title: 'Headphones', price: 85, status: 'purchased', url: '' },
+          { id: '2', title: 'Case', price: 25, status: 'idea', url: '' },
+        ],
+        100
+      );
+
+      expect(summary.budgetCap).toBe(100);
+      expect(summary.plannedBudget).toBe(110);
+      expect(summary.spentAmount).toBe(85);
+      expect(summary.remainingBudget).toBe(15);
+      expect(summary.isOverBudget).toBe(true);
+      expect(summary.overBudgetAmount).toBe(10);
+      expect(summary.budgetPct).toBe(85);
     });
 
     test('formats currency amounts cleanly', () => {
@@ -167,6 +185,7 @@ describe('birthday utilities', () => {
       expect(result[0].id).not.toBe(result[1].id);
       expect(result[0].group).toBe('Family');
       expect(result[0].reminderDays).toBe(14);
+      expect(result[0].gifts[0].status).toBe('purchased');
       expect(result[0].gifts[0].url).toBe('https://example.com/tea');
       expect(result[0].gifts[1].price).toBe(0);
       expect(result[0].gifts[1].status).toBe('idea');

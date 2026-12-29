@@ -258,6 +258,12 @@ const AddBirthdayModal = ({
       gifts: editingPerson && Array.isArray(editingPerson.gifts)
         ? editingPerson.gifts
         : [],
+      giftBudget:
+        editingPerson &&
+        editingPerson.giftBudget !== null &&
+        editingPerson.giftBudget !== undefined
+          ? editingPerson.giftBudget
+          : null,
     });
 
     onClose();

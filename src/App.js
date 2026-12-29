@@ -282,10 +282,17 @@ function App() {
     );
   };
 
-  const handleSaveGifts = (personId, nextGifts) => {
+  const handleSaveGifts = (personId, nextGifts, nextBudget = undefined) => {
     const target = people.find((p) => p.id === personId);
     setPeople((prev) =>
-      prev.map((p) => (p.id === personId ? { ...p, gifts: nextGifts } : p))
+      prev.map((p) => {
+        if (p.id !== personId) return p;
+        return {
+          ...p,
+          gifts: nextGifts,
+          giftBudget: nextBudget !== undefined ? nextBudget : p.giftBudget,
+        };
+      })
     );
     if (target) {
       addToast(

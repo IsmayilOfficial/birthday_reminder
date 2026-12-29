@@ -32,9 +32,8 @@ export const RELATIONSHIP_GROUPS = ['Family', 'Friends', 'Work', 'Other'];
 
 export const GIFT_STATUSES = [
   { id: 'idea', label: 'Idea' },
-  { id: 'bought', label: 'Bought' },
+  { id: 'purchased', label: 'Purchased' },
   { id: 'wrapped', label: 'Wrapped' },
-  { id: 'given', label: 'Given' },
 ];
 
 export const REMINDER_LEAD_OPTIONS = [
@@ -153,6 +152,13 @@ export const isSafeImageUrl = (value) => {
   return isSafeWebUrl(trimmed);
 };
 
+export const normalizeGiftStatus = (status) => {
+  if (VALID_GIFT_STATUS_SET.has(status)) return status;
+  if (status === 'bought') return 'purchased';
+  if (status === 'given') return 'wrapped';
+  return 'idea';
+};
+
 export const normalizeGift = (gift, fallbackId) => {
   if (!gift || typeof gift !== 'object') return null;
   const title = typeof gift.title === 'string' ? gift.title.trim() : '';
@@ -164,7 +170,7 @@ export const normalizeGift = (gift, fallbackId) => {
       ? Math.round(rawPrice * 100) / 100
       : 0;
 
-  const status = VALID_GIFT_STATUS_SET.has(gift.status) ? gift.status : 'idea';
+  const status = normalizeGiftStatus(gift.status);
   const url = isSafeWebUrl(gift.url) ? gift.url.trim() : '';
   const id =
     (typeof gift.id === 'number' && Number.isFinite(gift.id)) ||
@@ -175,12 +181,11 @@ export const normalizeGift = (gift, fallbackId) => {
   return { id, title, price, status, url };
 };
 
-export const getGiftSummary = (gifts = []) => {
+export const getGiftSummary = (gifts = [], rawBudgetCap = null) => {
   const list = Array.isArray(gifts) ? gifts : [];
   let ideaCount = 0;
-  let boughtCount = 0;
+  let purchasedCount = 0;
   let wrappedCount = 0;
-  let givenCount = 0;
   let plannedBudget = 0;
   let spentAmount = 0;
 
@@ -190,37 +195,60 @@ export const getGiftSummary = (gifts = []) => {
       : 0;
     plannedBudget += price;
 
-    if (gift.status === 'bought') {
-      boughtCount += 1;
+    const status = normalizeGiftStatus(gift.status);
+    if (status === 'purchased') {
+      purchasedCount += 1;
       spentAmount += price;
-    } else if (gift.status === 'wrapped') {
+    } else if (status === 'wrapped') {
       wrappedCount += 1;
-      spentAmount += price;
-    } else if (gift.status === 'given') {
-      givenCount += 1;
       spentAmount += price;
     } else {
       ideaCount += 1;
     }
   });
 
+  const roundedPlanned = Math.round(plannedBudget * 100) / 100;
+  const roundedSpent = Math.round(spentAmount * 100) / 100;
+  const parsedCap =
+    rawBudgetCap !== null &&
+    rawBudgetCap !== undefined &&
+    rawBudgetCap !== '' &&
+    Number.isFinite(Number(rawBudgetCap)) &&
+    Number(rawBudgetCap) >= 0
+      ? Math.round(Number(rawBudgetCap) * 100) / 100
+      : null;
+
   const totalItems = list.length;
-  const acquiredCount = boughtCount + wrappedCount + givenCount;
-  const remainingBudget = Math.max(0, plannedBudget - spentAmount);
+  const acquiredCount = purchasedCount + wrappedCount;
+  const hasCap = parsedCap !== null && parsedCap > 0;
+  const remainingBudget = hasCap
+    ? Math.round((parsedCap - roundedSpent) * 100) / 100
+    : Math.max(0, Math.round((roundedPlanned - roundedSpent) * 100) / 100);
+  const isOverBudget =
+    hasCap && (roundedSpent > parsedCap || roundedPlanned > parsedCap);
+  const overBudgetAmount = isOverBudget
+    ? Math.round((Math.max(roundedSpent, roundedPlanned) - parsedCap) * 100) / 100
+    : 0;
   const readinessPct =
     totalItems > 0 ? Math.round((acquiredCount / totalItems) * 100) : 0;
+  const budgetPct = hasCap
+    ? Math.min(100, Math.round((roundedSpent / parsedCap) * 100))
+    : readinessPct;
 
   return {
     totalItems,
     ideaCount,
-    boughtCount,
+    purchasedCount,
     wrappedCount,
-    givenCount,
     acquiredCount,
-    plannedBudget: Math.round(plannedBudget * 100) / 100,
-    spentAmount: Math.round(spentAmount * 100) / 100,
-    remainingBudget: Math.round(remainingBudget * 100) / 100,
+    budgetCap: parsedCap,
+    plannedBudget: roundedPlanned,
+    spentAmount: roundedSpent,
+    remainingBudget,
+    isOverBudget,
+    overBudgetAmount,
     readinessPct,
+    budgetPct,
   };
 };
 
@@ -419,6 +447,16 @@ export const normalizePerson = (item, fallbackId = Date.now()) => {
       ? Number(item.reminderDays)
       : null;
 
+  const rawBudget = item.giftBudget;
+  const giftBudget =
+    rawBudget !== null &&
+    rawBudget !== undefined &&
+    rawBudget !== '' &&
+    Number.isFinite(Number(rawBudget)) &&
+    Number(rawBudget) >= 0
+      ? Math.round(Number(rawBudget) * 100) / 100
+      : null;
+
   return {
     id:
       (typeof item.id === 'number' && Number.isFinite(item.id)) ||
@@ -433,6 +471,7 @@ export const normalizePerson = (item, fallbackId = Date.now()) => {
     favorite: Boolean(item.favorite),
     group,
     gifts,
+    giftBudget,
     reminderDays,
   };
 };

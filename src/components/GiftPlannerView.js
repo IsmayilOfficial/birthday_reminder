@@ -6,6 +6,7 @@ import {
   formatCurrency,
   getBirthdayInfo,
   getGiftSummary,
+  normalizeGiftStatus,
 } from '../utils/birthday';
 import {
   ShoppingBagIcon,
@@ -30,7 +31,13 @@ const GiftPlannerView = ({
       (acc, person) => acc.concat(Array.isArray(person.gifts) ? person.gifts : []),
       []
     );
-    return getGiftSummary(allGifts);
+    const totalTargetBudget = people.reduce((sum, person) => {
+      const cap = Number(person.giftBudget);
+      return Number.isFinite(cap) && cap > 0 ? sum + cap : sum;
+    }, 0);
+    const roundedCap =
+      totalTargetBudget > 0 ? Math.round(totalTargetBudget * 100) / 100 : null;
+    return getGiftSummary(allGifts, roundedCap);
   }, [people]);
 
   const sortedEntries = useMemo(() => {
@@ -41,18 +48,16 @@ const GiftPlannerView = ({
         }
         if (statusFilter === 'pending') {
           const list = Array.isArray(person.gifts) ? person.gifts : [];
-          return list.some((g) => g.status === 'idea');
+          return list.some((g) => normalizeGiftStatus(g.status) === 'idea');
         }
         if (statusFilter === 'ready') {
           const list = Array.isArray(person.gifts) ? person.gifts : [];
           return (
             list.length > 0 &&
-            list.some(
-              (g) =>
-                g.status === 'bought' ||
-                g.status === 'wrapped' ||
-                g.status === 'given'
-            )
+            list.some((g) => {
+              const s = normalizeGiftStatus(g.status);
+              return s === 'purchased' || s === 'wrapped';
+            })
           );
         }
         if (statusFilter === 'empty') {
@@ -63,7 +68,7 @@ const GiftPlannerView = ({
       .map((person) => ({
         person,
         info: getBirthdayInfo(person.birthday, person.age),
-        summary: getGiftSummary(person.gifts),
+        summary: getGiftSummary(person.gifts, person.giftBudget),
       }))
       .sort((a, b) => {
         const aDays = a.info ? a.info.daysLeft : Number.POSITIVE_INFINITY;
@@ -78,7 +83,8 @@ const GiftPlannerView = ({
       person.id,
       current.map((gift) =>
         gift.id === giftId ? { ...gift, status: nextStatus } : gift
-      )
+      ),
+      person.giftBudget
     );
   };
 
@@ -86,7 +92,8 @@ const GiftPlannerView = ({
     const current = Array.isArray(person.gifts) ? person.gifts : [];
     onSaveGifts(
       person.id,
-      current.filter((gift) => gift.id !== giftId)
+      current.filter((gift) => gift.id !== giftId),
+      person.giftBudget
     );
   };
 
@@ -129,22 +136,32 @@ const GiftPlannerView = ({
             {formatCurrency(overall.spentAmount, currency)}
           </span>
           <span className="stat-caption tabular-nums">
-            {overall.acquiredCount} bought, wrapped, or given
+            {overall.acquiredCount} purchased or wrapped
           </span>
         </article>
 
         <article className="stat-card">
           <div className="stat-top">
-            <span className="stat-label">Remaining Budget</span>
+            <span className="stat-label">
+              {overall.isOverBudget ? 'Over Budget' : 'Remaining Budget'}
+            </span>
             <span className="stat-icon is-peach">
               <ShoppingBagIcon />
             </span>
           </div>
-          <span className="stat-value tabular-nums">
-            {formatCurrency(overall.remainingBudget, currency)}
+          <span
+            className={`stat-value tabular-nums${
+              overall.isOverBudget ? ' is-over' : ''
+            }`}
+          >
+            {overall.isOverBudget
+              ? formatCurrency(overall.overBudgetAmount, currency)
+              : formatCurrency(Math.max(0, overall.remainingBudget), currency)}
           </span>
           <span className="stat-caption tabular-nums">
-            {overall.ideaCount} {overall.ideaCount === 1 ? 'idea' : 'ideas'} left to buy
+            {overall.budgetCap
+              ? `Against ${formatCurrency(overall.budgetCap, currency)} total budget`
+              : `${overall.ideaCount} ${overall.ideaCount === 1 ? 'idea' : 'ideas'} left to purchase`}
           </span>
         </article>
 
@@ -290,14 +307,27 @@ const GiftPlannerView = ({
                   </button>
                 </div>
 
-                {summary.totalItems > 0 && (
+                {(summary.totalItems > 0 || summary.budgetCap) && (
                   <div className="gift-planner-summary">
                     <span className="tabular-nums">
                       {summary.acquiredCount}/{summary.totalItems} ready
                     </span>
-                    <span className="tabular-nums">
+                    <span
+                      className={`tabular-nums${
+                        summary.isOverBudget ? ' gift-over-text' : ''
+                      }`}
+                    >
                       {formatCurrency(summary.spentAmount, currency)} /{' '}
-                      {formatCurrency(summary.plannedBudget, currency)}
+                      {formatCurrency(
+                        summary.budgetCap || summary.plannedBudget,
+                        currency
+                      )}
+                      {summary.isOverBudget
+                        ? ` (over by ${formatCurrency(
+                            summary.overBudgetAmount,
+                            currency
+                          )})`
+                        : ''}
                     </span>
                   </div>
                 )}
@@ -335,8 +365,10 @@ const GiftPlannerView = ({
 
                         <div className="gift-item-controls">
                           <select
-                            className={`gift-status-select is-${gift.status}`}
-                            value={gift.status}
+                            className={`gift-status-select is-${normalizeGiftStatus(
+                              gift.status
+                            )}`}
+                            value={normalizeGiftStatus(gift.status)}
                             onChange={(e) =>
                               handleGiftStatusUpdate(
                                 person,

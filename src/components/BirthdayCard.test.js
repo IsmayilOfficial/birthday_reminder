@@ -14,8 +14,9 @@ describe('BirthdayCard', () => {
     notes: 'Loves ceramics',
     favorite: false,
     reminderDays: 14,
+    giftBudget: 50,
     gifts: [
-      { id: 'g1', title: 'Ceramic mug', price: 30, status: 'bought', url: '' },
+      { id: 'g1', title: 'Ceramic mug', price: 30, status: 'purchased', url: '' },
       { id: 'g2', title: 'Matcha whisk', price: 20, status: 'idea', url: '' },
     ],
   };

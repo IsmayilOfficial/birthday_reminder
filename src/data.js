@@ -10,6 +10,7 @@ export default [
     favorite: true,
     group: 'Friends',
     reminderDays: 7,
+    giftBudget: 75,
     gifts: [
       {
         id: 'g-101',
@@ -22,7 +23,7 @@ export default [
         id: 'g-102',
         title: 'Kodak Gold 200 film 3-pack',
         price: 34,
-        status: 'bought',
+        status: 'purchased',
         url: '',
       },
     ],
@@ -38,12 +39,13 @@ export default [
     favorite: true,
     group: 'Family',
     reminderDays: 7,
+    giftBudget: 100,
     gifts: [
       {
         id: 'g-201',
         title: 'Ceremonial matcha set',
         price: 45,
-        status: 'bought',
+        status: 'purchased',
         url: '',
       },
       {
@@ -66,6 +68,7 @@ export default [
     favorite: false,
     group: 'Work',
     reminderDays: 14,
+    giftBudget: 40,
     gifts: [
       {
         id: 'g-301',
@@ -87,6 +90,7 @@ export default [
     favorite: false,
     group: 'Friends',
     reminderDays: 7,
+    giftBudget: 50,
     gifts: [
       {
         id: 'g-401',
@@ -108,6 +112,7 @@ export default [
     favorite: true,
     group: 'Family',
     reminderDays: 14,
+    giftBudget: 60,
     gifts: [
       {
         id: 'g-501',

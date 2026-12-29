@@ -27,6 +27,7 @@ describe('BirthdayCard', () => {
     const onExportIcs = jest.fn();
     const onEdit = jest.fn();
     const onDelete = jest.fn();
+    const onSelectGroup = jest.fn();
 
     const { getByText, getByLabelText } = render(
       <BirthdayCard
@@ -39,6 +40,7 @@ describe('BirthdayCard', () => {
         onExportIcs={onExportIcs}
         onEdit={onEdit}
         onDelete={onDelete}
+        onSelectGroup={onSelectGroup}
       />
     );
 
@@ -46,6 +48,9 @@ describe('BirthdayCard', () => {
     expect(getByText('Family')).toBeInTheDocument();
     expect(getByText(/1\/2 gifts ready/)).toBeInTheDocument();
     expect(getByText(/\$30 \/ \$50/)).toBeInTheDocument();
+
+    fireEvent.click(getByLabelText('Filter by Family group'));
+    expect(onSelectGroup).toHaveBeenCalledWith('Family');
 
     fireEvent.click(getByLabelText('Add Clara Vance to favorites'));
     expect(onToggleFavorite).toHaveBeenCalledWith(1);

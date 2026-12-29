@@ -1,4 +1,5 @@
 import React from 'react';
+import { RELATIONSHIP_GROUPS, getGroupKey } from '../utils/birthday';
 import {
   BrandLogoIcon,
   DashboardIcon,
@@ -14,6 +15,9 @@ const Sidebar = ({
   activeView,
   onSelectView,
   counts,
+  groupFilter = 'all',
+  groupCounts = {},
+  onSelectGroup,
   userProfile,
   isOpen,
   onClose,
@@ -60,6 +64,13 @@ const Sidebar = ({
     onClose();
   };
 
+  const handleGroupClick = (groupName) => {
+    if (onSelectGroup) {
+      onSelectGroup(groupName);
+    }
+    onClose();
+  };
+
   return (
     <>
       <div
@@ -97,23 +108,59 @@ const Sidebar = ({
         </div>
 
         <nav className="sidebar-nav">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`nav-item${activeView === item.id ? ' is-active' : ''}`}
-              onClick={() => handleNavClick(item.id)}
-              aria-current={activeView === item.id ? 'page' : undefined}
-            >
-              <span className="nav-item-left">
-                {item.icon}
-                <span>{item.label}</span>
-              </span>
-              {typeof item.count === 'number' && (
-                <span className="nav-count">{item.count}</span>
-              )}
-            </button>
-          ))}
+          {navItems.map((item) => {
+            const isActive =
+              activeView === item.id &&
+              !(item.id === 'all' && groupFilter !== 'all');
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-item${isActive ? ' is-active' : ''}`}
+                onClick={() => handleNavClick(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+              >
+                <span className="nav-item-left">
+                  {item.icon}
+                  <span>{item.label}</span>
+                </span>
+                {typeof item.count === 'number' && (
+                  <span className="nav-count">{item.count}</span>
+                )}
+              </button>
+            );
+          })}
+
+          {onSelectGroup && (
+            <div className="sidebar-groups" role="group" aria-label="Relationship groups">
+              <div className="sidebar-section-label">Groups</div>
+              {RELATIONSHIP_GROUPS.map((groupName) => {
+                const isActive =
+                  activeView === 'all' && groupFilter === groupName;
+                const count = groupCounts[groupName] || 0;
+                return (
+                  <button
+                    key={groupName}
+                    type="button"
+                    className={`nav-item nav-item-group${
+                      isActive ? ' is-active' : ''
+                    }`}
+                    onClick={() => handleGroupClick(groupName)}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    <span className="nav-item-left">
+                      <span
+                        className={`group-dot is-${getGroupKey(groupName)}`}
+                        aria-hidden="true"
+                      />
+                      <span>{groupName}</span>
+                    </span>
+                    <span className="nav-count">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </nav>
 
         <div className="sidebar-footer">

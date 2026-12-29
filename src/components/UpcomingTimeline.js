@@ -1,8 +1,10 @@
 import React from 'react';
 import {
   DEFAULT_AVATAR,
+  RELATIONSHIP_GROUPS,
   getBirthdayInfo,
   getGiftSummary,
+  getGroupKey,
   isWithinReminderWindow,
 } from '../utils/birthday';
 import { ClockIcon } from './Icons';
@@ -13,10 +15,18 @@ const UpcomingTimeline = ({
   title = 'Upcoming Birthdays',
   subtitle = 'Next celebrations in chronological order',
   defaultReminderDays = 7,
+  groupFilter = 'all',
+  groupCounts = null,
+  onGroupFilterChange,
   onViewAll,
   onSelectPerson,
 }) => {
-  const upcoming = [...people]
+  const filteredPeople =
+    groupFilter === 'all'
+      ? people
+      : people.filter((p) => (p.group || 'Friends') === groupFilter);
+
+  const upcoming = [...filteredPeople]
     .map((person) => ({
       person,
       info: getBirthdayInfo(person.birthday, person.age),
@@ -41,20 +51,80 @@ const UpcomingTimeline = ({
         )}
       </div>
 
+      {onGroupFilterChange && (
+        <div
+          className="group-filter-bar"
+          role="group"
+          aria-label="Filter upcoming birthdays by group"
+        >
+          <button
+            type="button"
+            className={`group-filter-btn${groupFilter === 'all' ? ' is-active' : ''}`}
+            aria-pressed={groupFilter === 'all'}
+            onClick={() => onGroupFilterChange('all')}
+          >
+            <span>All Groups</span>
+            {groupCounts && (
+              <span className="group-filter-count tabular-nums">
+                {groupCounts.all}
+              </span>
+            )}
+          </button>
+          {RELATIONSHIP_GROUPS.map((groupName) => (
+            <button
+              key={groupName}
+              type="button"
+              className={`group-filter-btn${
+                groupFilter === groupName ? ' is-active' : ''
+              }`}
+              aria-pressed={groupFilter === groupName}
+              onClick={() => onGroupFilterChange(groupName)}
+            >
+              <span
+                className={`group-dot is-${getGroupKey(groupName)}`}
+                aria-hidden="true"
+              />
+              <span>{groupName}</span>
+              {groupCounts && (
+                <span className="group-filter-count tabular-nums">
+                  {groupCounts[groupName] || 0}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="timeline-panel">
         {upcoming.length === 0 ? (
           <div className="empty-state-panel">
             <span className="empty-state-icon">
               <ClockIcon />
             </span>
-            <h3 className="empty-state-title">No upcoming dates</h3>
+            <h3 className="empty-state-title">
+              {groupFilter === 'all'
+                ? 'No upcoming dates'
+                : `No upcoming ${groupFilter} birthdays`}
+            </h3>
             <p className="empty-state-text">
-              Add entries with a birthday date to track your upcoming schedule.
+              {groupFilter === 'all'
+                ? 'Add entries with a birthday date to track your upcoming schedule.'
+                : 'Try selecting another relationship group or clearing the filter.'}
             </p>
+            {groupFilter !== 'all' && onGroupFilterChange && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => onGroupFilterChange('all')}
+              >
+                Show All Groups
+              </button>
+            )}
           </div>
         ) : (
           <div className="timeline-list">
             {upcoming.map(({ person, info, giftSummary, reminderActive }) => {
+              const groupName = person.group || 'Friends';
               const statusClass =
                 info.status === 'today'
                   ? 'is-today'
@@ -92,7 +162,15 @@ const UpcomingTimeline = ({
                   <div className="timeline-info">
                     <div className="timeline-name">{person.name}</div>
                     <div className="timeline-detail">
-                      {person.group || 'Friends'} · {info.fullDateLabel}
+                      <span className="card-group-label">
+                        <span
+                          className={`group-dot is-${getGroupKey(groupName)}`}
+                          aria-hidden="true"
+                        />
+                        <span>{groupName}</span>
+                      </span>
+                      {' · '}
+                      {info.fullDateLabel}
                       {info.turningAge !== null && info.turningAge !== undefined
                         ? ` · Turning ${info.turningAge}`
                         : ''}

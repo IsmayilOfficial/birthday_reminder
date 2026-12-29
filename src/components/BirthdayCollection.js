@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import BirthdayCard from './BirthdayCard';
-import { RELATIONSHIP_GROUPS } from '../utils/birthday';
+import { RELATIONSHIP_GROUPS, getGroupKey } from '../utils/birthday';
 import {
   SearchIcon,
   GridIcon,
@@ -24,6 +24,7 @@ const BirthdayCollection = ({
   filterBy,
   onFilterChange,
   groupFilter = 'all',
+  groupCounts = null,
   onGroupFilterChange,
   viewMode,
   onViewModeChange,
@@ -116,22 +117,6 @@ const BirthdayCollection = ({
         </div>
 
         <div className="toolbar-right">
-          {onGroupFilterChange && (
-            <select
-              className="toolbar-select"
-              value={groupFilter}
-              onChange={(e) => onGroupFilterChange(e.target.value)}
-              aria-label="Filter by group"
-            >
-              <option value="all">All groups</option>
-              {RELATIONSHIP_GROUPS.map((groupName) => (
-                <option key={groupName} value={groupName}>
-                  {groupName}
-                </option>
-              ))}
-            </select>
-          )}
-
           <select
             className="toolbar-select"
             value={sortBy}
@@ -170,6 +155,50 @@ const BirthdayCollection = ({
           </div>
         </div>
       </div>
+
+      {onGroupFilterChange && (
+        <div
+          className="group-filter-bar"
+          role="group"
+          aria-label="Filter by relationship group"
+        >
+          <button
+            type="button"
+            className={`group-filter-btn${groupFilter === 'all' ? ' is-active' : ''}`}
+            aria-pressed={groupFilter === 'all'}
+            onClick={() => onGroupFilterChange('all')}
+          >
+            <span>All Groups</span>
+            {groupCounts && (
+              <span className="group-filter-count tabular-nums">
+                {groupCounts.all}
+              </span>
+            )}
+          </button>
+          {RELATIONSHIP_GROUPS.map((groupName) => (
+            <button
+              key={groupName}
+              type="button"
+              className={`group-filter-btn${
+                groupFilter === groupName ? ' is-active' : ''
+              }`}
+              aria-pressed={groupFilter === groupName}
+              onClick={() => onGroupFilterChange(groupName)}
+            >
+              <span
+                className={`group-dot is-${getGroupKey(groupName)}`}
+                aria-hidden="true"
+              />
+              <span>{groupName}</span>
+              {groupCounts && (
+                <span className="group-filter-count tabular-nums">
+                  {groupCounts[groupName] || 0}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="toolbar-utility-row">
         <span className="form-hint tabular-nums">
@@ -320,6 +349,7 @@ const BirthdayCollection = ({
               onOpenGreeting={onOpenGreeting}
               onOpenGifts={onOpenGifts}
               onExportIcs={onExportPersonIcs}
+              onSelectGroup={onGroupFilterChange}
             />
           ))}
         </div>

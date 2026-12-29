@@ -4,6 +4,7 @@ import {
   formatCurrency,
   getBirthdayInfo,
   getGiftSummary,
+  getGroupKey,
   isWithinReminderWindow,
   resolveEffectiveLeadDays,
 } from '../utils/birthday';
@@ -27,7 +28,10 @@ const BirthdayCard = ({
   onOpenGreeting,
   onOpenGifts,
   onExportIcs,
+  onSelectGroup,
 }) => {
+  const groupName = person.group || 'Friends';
+  const groupKey = getGroupKey(groupName);
   const info = getBirthdayInfo(person.birthday, person.age);
   const giftSummary = getGiftSummary(person.gifts);
   const leadDays = resolveEffectiveLeadDays(person, defaultReminderDays);
@@ -84,7 +88,29 @@ const BirthdayCard = ({
           </div>
 
           <div className="card-meta-line">
-            <span>{person.group || 'Friends'}</span>
+            {onSelectGroup ? (
+              <button
+                type="button"
+                className="card-group-btn"
+                onClick={() => onSelectGroup(groupName)}
+                title={`Filter by ${groupName}`}
+                aria-label={`Filter by ${groupName} group`}
+              >
+                <span
+                  className={`group-dot is-${groupKey}`}
+                  aria-hidden="true"
+                />
+                <span>{groupName}</span>
+              </button>
+            ) : (
+              <span className="card-group-label">
+                <span
+                  className={`group-dot is-${groupKey}`}
+                  aria-hidden="true"
+                />
+                <span>{groupName}</span>
+              </span>
+            )}
             <span aria-hidden="true">·</span>
             <span>{info ? info.dateLabel : 'Date not set'}</span>
             {ageLabel && (

@@ -4,6 +4,8 @@ import {
   generateBirthdayGreeting,
   getBirthdayInfo,
   getGiftSummary,
+  getGroupCounts,
+  getGroupKey,
   isSafeImageUrl,
   isSafeWebUrl,
   isWithinReminderWindow,
@@ -179,6 +181,33 @@ describe('birthday utilities', () => {
       expect(() => parseImportedBirthdays('{"foo":"bar"}')).toThrow(
         /array of birthday entries/i
       );
+    });
+  });
+
+  describe('getGroupKey & getGroupCounts', () => {
+    test('normalizes known and unknown relationship groups', () => {
+      expect(getGroupKey('Family')).toBe('family');
+      expect(getGroupKey('Work')).toBe('work');
+      expect(getGroupKey('Other')).toBe('other');
+      expect(getGroupKey('Unknown')).toBe('friends');
+      expect(getGroupKey(undefined)).toBe('friends');
+    });
+
+    test('counts members accurately across groups and defaults missing groups to Friends', () => {
+      const counts = getGroupCounts([
+        { id: 1, group: 'Family' },
+        { id: 2, group: 'Family' },
+        { id: 3, group: 'Work' },
+        { id: 4, group: 'Other' },
+        { id: 5 },
+      ]);
+      expect(counts).toEqual({
+        all: 5,
+        Family: 2,
+        Friends: 1,
+        Work: 1,
+        Other: 1,
+      });
     });
   });
 

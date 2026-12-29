@@ -60,6 +60,29 @@ const VALID_GROUP_SET = new Set(RELATIONSHIP_GROUPS);
 const VALID_GIFT_STATUS_SET = new Set(GIFT_STATUSES.map((s) => s.id));
 const VALID_LEAD_VALUES = new Set(REMINDER_LEAD_OPTIONS.map((o) => o.value));
 
+export const getGroupKey = (groupName) => {
+  const normalized = VALID_GROUP_SET.has(groupName) ? groupName : 'Friends';
+  return normalized.toLowerCase();
+};
+
+export const getGroupCounts = (people = []) => {
+  const counts = {
+    all: 0,
+    Family: 0,
+    Friends: 0,
+    Work: 0,
+    Other: 0,
+  };
+  if (!Array.isArray(people)) return counts;
+  people.forEach((person) => {
+    if (!person) return;
+    counts.all += 1;
+    const group = VALID_GROUP_SET.has(person.group) ? person.group : 'Friends';
+    counts[group] += 1;
+  });
+  return counts;
+};
+
 export const getDaysInMonth = (monthIndex, year = 2024) => {
   return new Date(year, monthIndex + 1, 0).getDate();
 };

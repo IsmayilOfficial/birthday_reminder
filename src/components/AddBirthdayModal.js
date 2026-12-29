@@ -21,10 +21,13 @@ const AddBirthdayModal = ({
   editingPerson = null,
   prefillMonthDay = null,
   defaultReminderDays = 7,
+  defaultGroup = 'Friends',
 }) => {
   const now = new Date();
   const [name, setName] = useState('');
-  const [group, setGroup] = useState('Friends');
+  const [group, setGroup] = useState(
+    RELATIONSHIP_GROUPS.includes(defaultGroup) ? defaultGroup : 'Friends'
+  );
   const [reminderDays, setReminderDays] = useState('');
   const [monthDayOnly, setMonthDayOnly] = useState(false);
   const [birthDate, setBirthDate] = useState('');
@@ -84,7 +87,9 @@ const AddBirthdayModal = ({
     } else if (prefillMonthDay) {
       const parts = prefillMonthDay.split('-').map(Number);
       setName('');
-      setGroup('Friends');
+      setGroup(
+        RELATIONSHIP_GROUPS.includes(defaultGroup) ? defaultGroup : 'Friends'
+      );
       setReminderDays('');
       setImage('');
       setNotes('');
@@ -96,7 +101,9 @@ const AddBirthdayModal = ({
     } else {
       const current = new Date();
       setName('');
-      setGroup('Friends');
+      setGroup(
+        RELATIONSHIP_GROUPS.includes(defaultGroup) ? defaultGroup : 'Friends'
+      );
       setReminderDays('');
       setImage('');
       setNotes('');

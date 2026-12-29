@@ -3,6 +3,7 @@ import {
   DEFAULT_AVATAR,
   getBirthdayInfo,
   getGiftSummary,
+  getGroupKey,
 } from '../utils/birthday';
 import { GiftIcon, ShoppingBagIcon, EditIcon, PlusIcon } from './Icons';
 
@@ -75,7 +76,17 @@ const TodaySpotlight = ({
                     </div>
                     <h3 className="spotlight-name">{person.name}</h3>
                     <div className="spotlight-sub">
-                      {person.group || 'Friends'} · {ageText}
+                      <span className="card-group-label">
+                        <span
+                          className={`group-dot is-${getGroupKey(
+                            person.group || 'Friends'
+                          )}`}
+                          aria-hidden="true"
+                        />
+                        <span>{person.group || 'Friends'}</span>
+                      </span>
+                      {' · '}
+                      {ageText}
                       {giftSummary.totalItems > 0
                         ? ` · ${giftSummary.acquiredCount}/${giftSummary.totalItems} gifts ready`
                         : ''}

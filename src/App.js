@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import initialData from './data';
 import {
   getBirthdayInfo,
+  getGroupCounts,
   normalizePerson,
   parseImportedBirthdays,
 } from './utils/birthday';
@@ -213,6 +214,21 @@ function App() {
       giftsPending,
     };
   }, [enriched, people.length, todayPeople.length]);
+
+  const groupCounts = useMemo(() => getGroupCounts(people), [people]);
+
+  const handleSelectNavView = (viewId) => {
+    if (viewId === 'all') {
+      setGroupFilter('all');
+    }
+    setActiveView(viewId);
+  };
+
+  const handleSelectSidebarGroup = (groupName) => {
+    setGroupFilter(groupName);
+    setFilterBy('all');
+    setActiveView('all');
+  };
 
   const handleOpenAddModal = (monthDay = null) => {
     setEditingPerson(null);
@@ -460,8 +476,11 @@ function App() {
     <div className="app-shell">
       <Sidebar
         activeView={activeView}
-        onSelectView={setActiveView}
+        onSelectView={handleSelectNavView}
         counts={stats}
+        groupFilter={groupFilter}
+        groupCounts={groupCounts}
+        onSelectGroup={handleSelectSidebarGroup}
         userProfile={userProfile}
         isOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
@@ -518,6 +537,7 @@ function App() {
                 filterBy={filterBy}
                 onFilterChange={setFilterBy}
                 groupFilter={groupFilter}
+                groupCounts={groupCounts}
                 onGroupFilterChange={setGroupFilter}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
@@ -552,6 +572,7 @@ function App() {
               filterBy={filterBy}
               onFilterChange={setFilterBy}
               groupFilter={groupFilter}
+              groupCounts={groupCounts}
               onGroupFilterChange={setGroupFilter}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
@@ -579,6 +600,9 @@ function App() {
               title="Upcoming Celebrations"
               subtitle="Full chronological timeline sorted by days remaining."
               defaultReminderDays={preferences.defaultReminderDays}
+              groupFilter={groupFilter}
+              groupCounts={groupCounts}
+              onGroupFilterChange={setGroupFilter}
               onSelectPerson={handleOpenEditModal}
             />
           )}
@@ -618,6 +642,7 @@ function App() {
               filterBy="favorites"
               onFilterChange={setFilterBy}
               groupFilter={groupFilter}
+              groupCounts={getGroupCounts(people.filter((p) => p.favorite))}
               onGroupFilterChange={setGroupFilter}
               viewMode={viewMode}
               onViewModeChange={setViewMode}
@@ -678,6 +703,7 @@ function App() {
         editingPerson={editingPerson}
         prefillMonthDay={prefillMonthDay}
         defaultReminderDays={preferences.defaultReminderDays}
+        defaultGroup={groupFilter !== 'all' ? groupFilter : 'Friends'}
       />
 
       <GiftModal

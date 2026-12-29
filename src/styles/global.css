@@ -92,6 +92,7 @@ a:focus-visible {
   flex-direction: column;
   padding: 1.25rem 1rem;
   z-index: 40;
+  overflow-y: auto;
   transition: transform var(--transition-base), background-color var(--transition-base);
 }
 
@@ -203,6 +204,53 @@ a:focus-visible {
 
 .nav-item.is-active .nav-count {
   color: inherit;
+}
+
+.sidebar-groups {
+  margin-top: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sidebar-section-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  padding: 0 0.85rem 0.3rem;
+}
+
+.nav-item-group {
+  padding: 0.5rem 0.85rem;
+  font-size: 0.88rem;
+}
+
+.group-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+  background: var(--group-friends);
+}
+
+.group-dot.is-family {
+  background: var(--group-family);
+}
+
+.group-dot.is-friends {
+  background: var(--group-friends);
+}
+
+.group-dot.is-work {
+  background: var(--group-work);
+}
+
+.group-dot.is-other {
+  background: var(--group-other);
 }
 
 .sidebar-footer {
@@ -1017,6 +1065,57 @@ a:focus-visible {
   box-shadow: var(--shadow-xs);
 }
 
+.group-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.group-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 34px;
+  padding: 0 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.group-filter-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.group-filter-btn.is-active {
+  background: var(--bg-active-nav);
+  border-color: var(--border-violet);
+  color: var(--clr-violet);
+  font-weight: 600;
+}
+
+[data-theme='dark'] .group-filter-btn.is-active {
+  color: var(--clr-lavender);
+}
+
+.group-filter-count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.group-filter-btn.is-active .group-filter-count {
+  color: inherit;
+}
+
 .toolbar-utility-row {
   display: flex;
   align-items: center;
@@ -1169,6 +1268,34 @@ a:focus-visible {
   color: var(--text-secondary);
   margin-top: 0.15rem;
   font-variant-numeric: tabular-nums;
+}
+
+.card-group-label,
+.card-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.card-group-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color var(--transition-fast);
+}
+
+.card-group-btn:hover {
+  color: var(--clr-violet);
+  text-decoration: underline;
+}
+
+[data-theme='dark'] .card-group-btn:hover {
+  color: var(--clr-lavender);
 }
 
 .card-status-row {
